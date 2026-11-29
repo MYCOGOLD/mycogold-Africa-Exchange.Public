@@ -68,6 +68,7 @@ export function weightedCellPriceKes(
   let weightedValue = 0;
   let quantityKg = 0;
   const seen = new Set<string>();
+  let expectedCell: string | null = null;
 
   for (const trade of trades) {
     if (!trade || !validCode(trade.tradeId) ||
@@ -75,6 +76,10 @@ export function weightedCellPriceKes(
         !validCode(trade.marketCode) ||
         !Number.isFinite(trade.pricePerKgKes) || trade.pricePerKgKes <= 0 ||
         !Number.isFinite(trade.quantityKg) || trade.quantityKg <= 0) return null;
+
+    const key = cellKey(trade.commodityCode, trade.gradeCode, trade.marketCode);
+    if (expectedCell === null) expectedCell = key;
+    else if (key !== expectedCell) return null;
 
     const id = trade.tradeId.trim();
     if (seen.has(id)) return null;
