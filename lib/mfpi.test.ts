@@ -22,6 +22,10 @@ describe("MFPI fixed-weight basket calculation", () => {
     assert.equal(result.tradeCount, 2);
   });
 
+  it("rejects mixed commodity cells in the standalone weighted-price helper", () => {
+    assert.equal(weightedCellPriceKes([trades[0], trades[2]]), null);
+  });
+
   it("calculates commodity relatives then fixed-weight basket index", () => {
     const result = calculateMfpi(trades, basket);
     assert.equal(result.status, "PUBLISHED");
