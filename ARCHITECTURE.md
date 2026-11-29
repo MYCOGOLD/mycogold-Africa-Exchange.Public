@@ -174,3 +174,12 @@ Before submit/cancel RPC implementation, define:
 - seller/listing ownership and verification rules at order submission and execution.
 
 Then implement submit/cancel RPCs with authenticated ownership, request-hash idempotency, deterministic row locking, order versioning and concurrency tests. Match-batch commit follows only after these invariants exist. No RPC or migration was added in Phase 4; no SQL test or live database operation was performed.
+
+
+## 11. Phase 5 — order-contract reconciliation
+
+The current TypeScript and C++ contract uses integer KES cents per kilogram and integer grams. The SQL exchange schema uses generic numeric price/quantity fields and timestamp-based priority. The matcher expects a positive integer priority sequence, so timestamp alone is not a sufficient database priority key. The catalog currently stores category/variety labels but does not establish canonical trading units, grade taxonomy, lot sizes, quantity increments or price ticks. The API boundary also uses uppercase BUY/SELL while SQL stores lowercase values; a trusted adapter must normalise this explicitly.
+
+A read-only script, supabase/audit_exchange_readiness.sql, was added to collect live schema, catalog, listing, reservation, RLS and grant evidence. Its exchange-specific sections require the Phase 3 exchange tables to exist; run the existence/column checks first and skip those sections if the migration has not been applied. The script has not been run against Supabase.
+
+Do not implement exchange order RPCs against guessed unit semantics or priority behavior. The next input needed is the actual audit output from the target database, followed by a documented commodity contract and shared inventory reservation design. No production schema or data was changed in this phase.
