@@ -174,3 +174,14 @@ Increase TUSK tool access gradually from read-only analysis to reversible low-im
 
 A domain is ready only when its source-of-truth records, authorization model, idempotency/retry semantics, failure states, audit trail, monitoring, support owner, recovery procedure, user-facing status, and tested acceptance cases are documented and exercised in an isolated environment. A successful frontend build alone does not make a financial, logistics, IoT, or AI workflow production-ready.
 
+
+
+## Publication methodology checkpoint — MFPI and MCG (2026-11-29)
+
+- Added `docs/MFPI_MCG_PUBLICATION_STANDARD.md` as the proposed public methodology and governance standard.
+- MFPI is defined as a verified-completed-trade benchmark with commodity-relative sub-indices and a fixed-weight basket; seller asking prices and hub quotes are excluded.
+- The current helper in `lib/mfpi.ts` uses a fixed weighted-price anchor and is not approved as the headline multi-commodity index formula. Keep the UI in UNPUBLISHED state until the calculation, verified data contract, coverage gates and immutable snapshot pipeline are validated.
+- MCG is provisionally named MycoGold Credits: an internal non-cash reward/accounting unit with no implied KES value, transferability or redemption. Product-owner and legal approval remain outstanding.
+- The 67,000,000 value in the existing tokenomics migration is a configured supply parameter, not evidence of deployed, minted, circulating, backed or redeemable units.
+- MCG and MFPI remain separate. MCG awards must not affect index eligibility or weighting.
+- No live database change, migration application, index publication, MCG issuance, conversion or redemption was performed in this documentation phase.
