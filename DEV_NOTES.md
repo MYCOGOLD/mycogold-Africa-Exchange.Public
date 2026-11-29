@@ -199,3 +199,13 @@ Next: run `npm run engine:test` from a complete local checkout. Then add a datab
 A source review found that the canonical dimension-code validator existed but the calculation entry points still called the broader generic string validator. Corrected both `weightedCellPriceKes` and `calculateMfpi` to enforce the canonical alphabet for commodity, grade and market codes. Added regression coverage for malformed trade codes in both public calculation entry points. Also made the final weighted-relative aggregate explicitly reject non-finite intermediate results.
 
 This is a source-level correction only. The test cases are committed but have not been executed in this environment.
+
+
+## Phase 17 — MFPI deterministic arithmetic hardening (2026-11-29)
+
+- Updated `lib/mfpi.ts` to sort trade inputs by stable trade ID and basket cells by canonical cell key before aggregation. Equivalent input sets now produce a stable output ordering and deterministic accumulation order.
+- Added compensated summation for quantity-weighted price numerators, total quantities and weighted basket relatives.
+- Added explicit finite/positive validation for cell price relatives and headline aggregate quantity/trade-count totals. Overflow now returns `INVALID_INPUT` rather than a non-finite published result.
+- Expanded `lib/mfpi.test.ts` with input-order invariance, cell-price overflow and cross-cell aggregate-overflow regressions.
+- Updated the publication standard to describe these reproducibility controls and their limitations.
+- Verification: source was re-fetched after writes and reviewed. The test suite, typecheck and local safety script have NOT been executed in this remote GitHub-only session. No MFPI data pipeline, database snapshot or public index publication was activated.
