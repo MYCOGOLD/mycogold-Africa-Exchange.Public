@@ -83,21 +83,21 @@ export function TokenomicsModal({ open, onClose }: { open: boolean; onClose: () 
     <div className="fixed inset-0 z-[70] grid place-items-center bg-black/80 p-4" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
       <section className="glass w-full max-w-lg p-5" role="dialog" aria-modal="true" aria-labelledby="tokenomics-title">
         <header className="flex items-start justify-between gap-4">
-          <div><p className="mono text-xs gold">MCG</p><h2 id="tokenomics-title" className="mt-1 text-xl font-bold">Tokenomics</h2></div>
+          <div><p className="mono text-xs gold">MCG · MYCOGOLD CREDITS</p><h2 id="tokenomics-title" className="mt-1 text-xl font-bold">Reward programme</h2></div>
           <button type="button" className="ghost-btn p-2" onClick={onClose} aria-label="Close tokenomics"><X size={18}/></button>
         </header>
         {loading ? <p className="muted mt-5 text-sm">Loading tokenomics…</p> : error ? <p className="mt-5 text-sm text-red-400">{error}</p> : data && <>
           <dl className="mt-5 grid grid-cols-2 gap-3">
             {[
-              ['Total Supply', data.total_supply],
-              ['Minted', data.minted],
-              ['Remaining', data.remaining],
-              ['Holders', data.holders],
+              ['Configured programme cap', data.total_supply],
+              ['Recorded ledger awards', data.minted],
+              ['Unallocated cap (calculated)', data.remaining],
+              ['Accounts with awards', data.holders],
               ['Total Awards', data.total_awards],
             ].map(([label, value]) => <div className="border-l border-white/15 pl-3" key={String(label)}><dt className="muted text-xs">{label}</dt><dd className="mt-1 font-semibold gold">{amount(Number(value))}</dd></div>)}
           </dl>
-          <div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-sm font-semibold">Award rules</h3><dl className="mt-2 space-y-2 text-sm">{rules.map(([label, value]) => <div className="flex justify-between gap-4" key={label}><dt className="muted">{label}</dt><dd>{value}</dd></div>)}</dl></div>
-          <p className="mt-5 border-t border-white/10 pt-4 text-xs muted">Every MCG entry is SHA-256 hash-chained.</p>
+          <div className="mt-5 border-t border-white/10 pt-4"><h3 className="text-sm font-semibold">Current reward rules</h3><dl className="mt-2 space-y-2 text-sm">{rules.map(([label, value]) => <div className="flex justify-between gap-4" key={label}><dt className="muted">{label}</dt><dd>{value}</dd></div>)}</dl></div>
+          <p className="mt-5 border-t border-white/10 pt-4 text-xs muted">MCG is an internal, non-cash platform reward unit. It has no guaranteed KES value and is not currently offered as a transferable or redeemable asset. The programme cap is a configured parameter, not proof of issued or circulating credits. Reward records are maintained in the platform ledger.</p>
         </>}
       </section>
     </div>
