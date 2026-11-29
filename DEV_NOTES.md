@@ -168,3 +168,10 @@ Next: run the baseline audit in Supabase and preserve its complete output; run t
 - Test commit: `5b9c979c521dbe34b1d03382320ab3f046cdcd83`.
 
 Next: run `npm run engine:test` from a complete local checkout. Then add a database-backed priority allocator with a monotonic sequence scoped to the book; do not substitute a timestamp or rely on C++ tie-breaking to repair duplicate database priority values.
+
+## Phase 8 — matcher boundary test reconciliation (2026-11-29)
+
+- Re-inspected the actual committed C++ matcher test file and found that several boundary cases previously described as completed were absent from the branch.
+- Added regression tests for whitespace-only order identity, invalid side enum, zero matching timestamp, maximum positive int64 price/quantity, expiry exactly at match time, mixed grade books and mixed commodity books.
+- Test source commit: a719ed848ea1b4ab447f6479ec6ea4c31969cbc6.
+- These are authored tests only. The C++ build and CTest suite have not been executed in this remote repository session; compilation and runtime outcomes remain unverified.
