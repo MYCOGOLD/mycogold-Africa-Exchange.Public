@@ -130,8 +130,6 @@ export function calculateMfpi(
   }
 
   const definitions = new Map<string, IndexCellDefinition>();
-  let weightTotal = 0;
-
   for (const item of basket) {
     if (!item || !validCellCode(item.commodityCode) || !validCellCode(item.gradeCode) ||
         !validCellCode(item.marketCode) ||
@@ -144,9 +142,10 @@ export function calculateMfpi(
       return { status: "INVALID_INPUT", reason: `Duplicate basket cell: ${key}` };
     }
     definitions.set(key, item);
-    weightTotal += item.weight;
   }
 
+  const orderedDefinitions = [...definitions.entries()].sort(([a], [b]) => compareStableId(a, b));
+  const weightTotal = compensatedSum(orderedDefinitions.map(([, definition]) => definition.weight));
   if (!Number.isFinite(weightTotal) || Math.abs(weightTotal - 1) > 1e-9) {
     return { status: "INVALID_INPUT", reason: "Approved basket weights must sum to 1." };
   }
@@ -175,7 +174,6 @@ export function calculateMfpi(
 
   const missingCells: string[] = [];
   const cells: CellIndexResult[] = [];
-  const orderedDefinitions = [...definitions.entries()].sort(([a], [b]) => compareStableId(a, b));
   for (const [key, definition] of orderedDefinitions) {
     const group = grouped.get(key) ?? [];
     const aggregate = weightedCellPriceKes(group);
