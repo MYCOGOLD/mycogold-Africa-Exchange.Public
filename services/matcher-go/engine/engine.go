@@ -53,7 +53,22 @@ type Result struct {
 
 func ABIVersion() uint32 { return uint32(C.mycogold_engine_abi_version()) }
 
+func canonicalCode(value string) bool {
+	if len(value) == 0 || len(value) > 32 { return false }
+	for _, character := range value {
+		if !((character >= 'A' && character <= 'Z') ||
+			(character >= '0' && character <= '9') ||
+			character == '_' || character == '-') {
+			return false
+		}
+	}
+	return true
+}
+
 func Match(orders []Order, now int64) (Result, error) {
+	if now <= 0 {
+		return Result{}, errors.New("matching timestamp must be positive")
+	}
 	if len(orders) == 0 || len(orders) > maxOrders {
 		return Result{}, errors.New("order count must be between 1 and 50000")
 	}
@@ -70,8 +85,14 @@ func Match(orders []Order, now int64) (Result, error) {
 		if order.Priority == 0 || order.ExpiresAt <= 0 || order.Version == 0 {
 			return Result{}, fmt.Errorf("orders[%d] priority, expiry and version must be positive", i)
 		}
+		if !canonicalCode(order.CommodityCode) || !canonicalCode(order.GradeCode) || !canonicalCode(order.MarketCode) {
+			return Result{}, fmt.Errorf("orders[%d] contains a non-canonical book code", i)
+		}
 		fields[i] = [5]string{order.OrderID, order.TraderID, order.CommodityCode, order.GradeCode, order.MarketCode}
 		for _, value := range fields[i] {
+			if strings.IndexByte(value, 0) >= 0 {
+				return Result{}, fmt.Errorf("orders[%d] identity fields must not contain NUL bytes", i)
+			}
 			if strings.TrimSpace(value) == "" {
 				return Result{}, fmt.Errorf("orders[%d] identity fields must not be whitespace-only", i)
 			}
