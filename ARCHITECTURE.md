@@ -159,3 +159,18 @@ The codebase is under active development. PR #7 contains the native matching eng
 ## 9. Schema implementation checkpoint
 
 Migration `20261129090000_create_exchange_execution_schema.sql` introduces isolated limit-order-book tables for books, exchange orders, execution batches, trades, inventory/funds reservations and a transactional outbox. It leaves the existing listing-based `public.orders` workflow unchanged. Books default to disabled and the new tables have no client-role grants. This is scaffolding only: database RPCs, matcher integration, ledger posting and settlement are not implemented. Cross-table execution invariants must be enforced by the authoritative transaction and tested against PostgreSQL before activation.
+
+
+## 10. Phase 4 reconciliation findings and activation blockers
+
+Inspection of the existing migrations confirms that the listing-based order-request trigger locks a listing row and sums quantities in `public.orders` with status `requested` or `accepted`. It does not account for rows in `exchange_inventory_reservations`. Until both paths share one authoritative reservation mechanism, a listing-backed exchange sell order could double-reserve inventory. The exchange inventory reservation table is therefore scaffolding only and must not be used to promise inventory availability.
+
+The KES/MCG double-entry ledger is an accounting journal, not proof of a spendable buyer wallet, cleared deposit, safeguarded funds or escrow. The inspected migrations do not establish an authoritative available-KES balance or a regulated funds-holding provider. The exchange funds reservation table is not evidence that funds have been reserved. Do not enable funded buy orders or describe funds as held until that authority and lifecycle are specified and verified.
+
+Before submit/cancel RPC implementation, define:
+- one inventory reservation authority spanning legacy buyer requests and exchange sell orders, including partial fill, cancellation, expiry and listing suspension;
+- commodity-specific units, quantity increments and price ticks from the actual catalog/listing model;
+- buyer-order funding semantics and the source of truth for cleared, spendable KES;
+- seller/listing ownership and verification rules at order submission and execution.
+
+Then implement submit/cancel RPCs with authenticated ownership, request-hash idempotency, deterministic row locking, order versioning and concurrency tests. Match-batch commit follows only after these invariants exist. No RPC or migration was added in Phase 4; no SQL test or live database operation was performed.
