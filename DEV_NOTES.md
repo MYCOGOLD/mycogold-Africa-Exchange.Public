@@ -223,3 +223,12 @@ This is a source-level correction only. The test cases are committed but have no
 - `scripts/check-production-safety.mjs`: added static assertions requiring these TypeScript and Go boundary controls and their regression tests.
 - Scope: this is input-boundary hardening only. It does not authenticate trader identity, allocate authoritative priority, persist orders, verify inventory/funds, or commit trades. Those remain database/service responsibilities.
 - Verification: files were re-fetched and reviewed after commits. TypeScript tests, Go tests, cgo build, C++ build and the static safety script have NOT been executed in this remote GitHub-only session. No live database or payment integration was changed.
+
+
+## Phase 19 — native matcher contract parity (2026-11-29)
+
+- The C++ public matching function previously accepted arbitrary non-whitespace commodity, grade and market strings, while the Go/cgo boundary enforced uppercase ASCII codes limited to 32 bytes. Direct C++ callers could therefore bypass the canonical book-code contract.
+- Native validation now requires commodity/grade/market codes to contain only uppercase ASCII letters, digits, underscore or hyphen, with a maximum of 32 bytes. Order and trader identities are non-empty, non-whitespace and limited to 128 bytes, matching the C ABI field bound.
+- Added native regression cases for delimiter injection, lowercase codes and oversized direct-call identities.
+- No matching priority, fill, expiry or self-trade behaviour was changed. The Go gateway still supplies match proposals only; no persistence or settlement was added.
+- Verification: source files were fetched and reviewed before edits. CMake/CTest, Go tests, cgo build and static safety checks remain NOT RUN in this session.
