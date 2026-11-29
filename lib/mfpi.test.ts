@@ -54,6 +54,12 @@ describe("MFPI fixed-weight basket calculation", () => {
     assert.equal(result.status, "INVALID_INPUT");
   });
 
+  it("rejects cell codes containing the internal key separator", () => {
+    const malformed = [{ ...basket[0], commodityCode: "TOMATO|ONION" }, basket[1]];
+    const result = calculateMfpi(trades, malformed);
+    assert.equal(result.status, "INVALID_INPUT");
+  });
+
   it("rejects duplicate basket cells", () => {
     const result = calculateMfpi(trades, [basket[0], basket[0]]);
     assert.equal(result.status, "INVALID_INPUT");
