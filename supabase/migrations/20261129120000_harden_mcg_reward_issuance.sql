@@ -44,7 +44,7 @@ declare
   v_day_total numeric(18, 4);
   v_prev_hash text;
   v_new_hash text;
-  v_now timestamptz := pg_catalog.now();
+  v_now timestamptz;
   v_day_start timestamptz;
 begin
   if p_user_id is null
@@ -105,6 +105,11 @@ begin
     pg_catalog.hashtextextended('mcg-user:' || p_user_id::text, 74192031)
   );
 
+  -- Lock order is consistent: user cap first, then the global chain.
+  -- Capture the timestamp only after both locks, so chain ordering follows
+  -- the serialized append order rather than transaction start time.
+  perform pg_catalog.pg_advisory_xact_lock(74192032, 1);
+  v_now := pg_catalog.clock_timestamp();
   v_day_start := pg_catalog.date_trunc('day', v_now at time zone 'UTC') at time zone 'UTC';
 
   select coalesce(sum(l.amount), 0)
@@ -117,9 +122,6 @@ begin
   if v_day_total + v_amount > 50 then
     raise exception 'Daily MCG cap 50 exceeded';
   end if;
-
-  -- Serialize the legacy global hash-chain append operation.
-  perform pg_catalog.pg_advisory_xact_lock(74192032, 1);
 
   select l.entry_hash into v_prev_hash
   from public.mcg_ledger l
