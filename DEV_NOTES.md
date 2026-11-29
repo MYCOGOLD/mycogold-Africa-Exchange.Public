@@ -1,0 +1,77 @@
+# MycoGold Africa Exchange — Development Notes
+
+Updated: 2026-11-29
+Branch: codex/production-hardening-2026-11-25
+Pull request: #7 (draft; do not merge until verification gates pass)
+
+## Current audit
+
+- PR #7 contains a substantial native C++20 matching-engine foundation, a Go/cgo HTTP gateway, TypeScript order contracts, AI adapter work, local CI scripts, and a Supabase double-entry ledger migration.
+- The PR description explicitly states that the Next.js order workflow does not yet call the Go matcher. The matcher has no database access and cannot create authoritative trades.
+- The PR description explicitly states that the full local CMake/CTest, Go cgo, go vet, Docker, TypeScript, npm and Next.js build verification has not yet been completed.
+- The latest reported hosted Vercel checks failed with a build-rate-limit / upgrade restriction. This is an external plan limitation, not evidence of a source-code defect.
+- The repository branch did not contain DEV_NOTES.md or ARCHITECTURE.md at the time of this audit.
+
+## Critical engineering invariants
+
+1. A match proposal is not an executed trade, payment, settlement or ledger posting.
+2. The database transaction must own the authoritative execution boundary.
+3. Lock exchange-book and shared inventory reservation rows in a deterministic order.
+4. Load only authorised, current, unexpired, single-book orders.
+5. Revalidate matcher output against current order versions, sides, status, expiry, maker price, self-trade rules and aggregate quantities.
+6. Atomically persist trades, reservation/remaining-quantity changes, version increments, idempotency records and outbox events.
+7. Roll back the complete execution batch on any stale or invalid proposal.
+8. Use a balanced double-entry ledger; do not permit cross-asset balancing or unbalanced committed transactions.
+9. Treat M-PESA/Daraja callbacks as untrusted, duplicate-prone external events. Verify authenticity, deduplicate by provider reference/idempotency key, and reconcile asynchronously.
+10. Do not describe the exchange as production-ready until integration, security, load and recovery tests pass.
+
+## Verification commands
+
+Run from a complete local checkout with the documented toolchain:
+
+- `npm ci`
+- `npm run check:safety`
+- `npm run typecheck`
+- `npm test`
+- `npm run engine:test`
+- `npm run matcher:test`
+- `npm run docker:build`
+- `npm run build`
+- `npm run ci:local:offline`
+
+Record exact command, toolchain versions, exit status and relevant logs. A command not run must remain marked NOT RUN; never infer success from configuration or source inspection.
+
+## Resilience / external-tier limitations
+
+- [TODO: PROD_UPGRADE] Vercel hosted build checks currently report a build-rate-limit / upgrade restriction. Keep local verification independent of hosted CI and retry hosted deployment only when quota/plan permits.
+- [TODO: PROD_UPGRADE] Confirm production Supabase compute, backup/PITR, connection limits and database observability before enabling financial execution.
+- [TODO: PROD_UPGRADE] Obtain an authorised payment/escrow/settlement partner and confirm Kenyan regulatory, safeguarding, reconciliation and dispute requirements before holding or releasing customer funds.
+- [TODO: PROD_UPGRADE] Select a commercial weather-data licence before using non-free weather data in a commercial product.
+
+## Next implementation priorities
+
+### P0 — Verification baseline
+- Run the complete local CI script on a clean checkout.
+- Resolve every compile, type, test, lint and container failure before adding features.
+- Capture deterministic benchmark baselines for order-book workloads (small, medium and maximum accepted book sizes); report p50/p95/p99 and throughput, not only a single timing.
+
+### P1 — Authoritative execution transaction
+- Design a PostgreSQL RPC/transaction for match-batch commit with deterministic row locking, idempotency and rollback.
+- Keep the existing buyer-request workflow separate from the limit-order book.
+- Add concurrency tests for simultaneous fills, duplicate retries, stale snapshots, partial fills, insufficient reservations and self-trade prevention.
+- Use a transactional outbox for post-commit notifications/events; never publish an event before commit.
+
+### P2 — Ledger integrity
+- Review migration trigger behavior for INSERT/UPDATE/DELETE and deferred constraints.
+- Verify empty transactions, mixed assets, rounding/precision, reversal linkage, account ownership, permissions/RLS and idempotency under concurrent calls.
+- Add property-based or generated tests proving every committed transaction balances per asset.
+
+### P3 — Operational resilience
+- Add correlation IDs and structured JSON logs at API/service boundaries.
+- Add readiness/liveness health semantics and bounded request/concurrency limits.
+- Add retry with exponential backoff and jitter plus a durable dead-letter/replay path for asynchronous external events.
+- Add reconciliation and anomaly checks for stuck transactions and ledger imbalances.
+
+## Scope discipline
+
+Do not add arbitrary AI, blockchain, token, or quantum claims to the core. Optimise only after profiling. Keep money in integer minor units (KES cents) at boundaries and use explicit precision rules for any non-fiat commodity units. External integrations must be behind typed interfaces with deterministic local test doubles.
