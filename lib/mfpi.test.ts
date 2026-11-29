@@ -57,6 +57,18 @@ describe("MFPI fixed-weight basket calculation", () => {
     assert.equal(weightedCellPriceKes([extreme]), null);
   });
 
+  it("rejects overflow in cross-cell verified quantity totals", () => {
+    const extremeBasket: IndexCellDefinition[] = [
+      { commodityCode: "TOMATO", gradeCode: "GRADE_1", marketCode: "NAIROBI", basePricePerKgKes: 1, weight: 0.5 },
+      { commodityCode: "ONION", gradeCode: "GRADE_1", marketCode: "NAIROBI", basePricePerKgKes: 1, weight: 0.5 },
+    ];
+    const extremeTrades: VerifiedTradeForIndex[] = [
+      { tradeId: "large-tomato", commodityCode: "TOMATO", gradeCode: "GRADE_1", marketCode: "NAIROBI", pricePerKgKes: 1, quantityKg: Number.MAX_VALUE },
+      { tradeId: "large-onion", commodityCode: "ONION", gradeCode: "GRADE_1", marketCode: "NAIROBI", pricePerKgKes: 1, quantityKg: Number.MAX_VALUE },
+    ];
+    assert.equal(calculateMfpi(extremeTrades, extremeBasket).status, "INVALID_INPUT");
+  });
+
   it("does not publish when a required basket cell has no eligible trades", () => {
     const result = calculateMfpi(trades.slice(0, 2), basket);
     assert.equal(result.status, "INSUFFICIENT_DATA");
