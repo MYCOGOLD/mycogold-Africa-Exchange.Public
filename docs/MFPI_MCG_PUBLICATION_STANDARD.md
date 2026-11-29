@@ -216,3 +216,10 @@ A new additive migration, `supabase/migrations/20261129120000_harden_mcg_reward_
 This migration has **not** been applied to Supabase and has not been run against a disposable database. The existing legacy `award_mcg` function remains present; callers must not be switched to v2 until the verified-trade ownership semantics, live table schema, migration ordering and backend callsites are reviewed. The new RPC checks that the trade ID exists in `verified_trades`, but does not yet establish that the trade belongs to the supplied user. That ownership binding is a mandatory pre-deployment gate. Do not grant browser execution or call the RPC from a client.
 
 The local production safety script now checks for the new idempotency, policy-derived amount, advisory lock and service-role-only grant patterns. These are static source assertions, not proof of SQL execution or concurrency correctness.
+
+
+## Live-schema discovery gate (2026-11-29)
+
+Repository code references `verified_trades` and `mfpi_daily`, but the migration directory inspection did not establish the complete creation schema for these relations or the production state of the database. Do not infer their columns or ownership semantics from API select statements. Added a catalog-only, read-only audit at `supabase/audit_mfpi_mcg_live_schema.sql` to inspect relation presence, columns, constraints, indexes, RLS policies, function definitions, effective EXECUTE ACLs and relevant extensions without reading personal trade or balance rows.
+
+The MCG v2 event map now also has a unique `(user_id, trade_id, reason)` constraint, preventing a caller from bypassing source-key idempotency by submitting a different key for the same user's same reward reason on the same trade. The v2 function still does not establish whether the specified user is the buyer or seller entitled to the award; ownership/eligibility mapping must be designed from the verified trade workflow before deployment.
