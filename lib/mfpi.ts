@@ -1,32 +1,195 @@
-// MFPI - confirmed trades only. MYCG never affects MFPI.
-// BASE_MFPI = 99.06654, BASE_WEIGHTED_PRICE = 52.00
-// MFPI = 99.06654 + ((WeightedPrice - 52) / 52 * 100)
-// Inputs: { price_KES, kg } from server-validated verified_trades only.
-// Map verified_price_kes -> price_KES, verified_kg -> kg. Do NOT use trust_score as weight.
-export const BASE_MFPI = 99.06654;
-export const BASE_WEIGHTED_PRICE = 52.00;
-export type ConfirmedTradeInput = { price_KES: number; kg: number };
-export function weightedPriceKes(trades: ConfirmedTradeInput[]): number | null {
+/**
+ * MFPI v1 calculation primitives.
+ *
+ * This module calculates only from caller-supplied, already verified trade inputs.
+ * It does not query the database, verify payments, or decide whether a trade is
+ * eligible. Those are responsibilities of the trusted ingestion layer.
+ *
+ * Units: pricePerKgKes = KES per net kg; quantityKg = verified net kg.
+ * Basket weights must be approved, fixed base-period weights summing to 1.
+ */
+
+export type VerifiedTradeForIndex = {
+  tradeId: string;
+  commodityCode: string;
+  gradeCode: string;
+  marketCode: string;
+  pricePerKgKes: number;
+  quantityKg: number;
+};
+
+export type IndexCellDefinition = {
+  commodityCode: string;
+  gradeCode: string;
+  marketCode: string;
+  basePricePerKgKes: number;
+  weight: number;
+};
+
+export type CellIndexResult = {
+  key: string;
+  commodityCode: string;
+  gradeCode: string;
+  marketCode: string;
+  currentPricePerKgKes: number;
+  basePricePerKgKes: number;
+  priceRelative: number;
+  weight: number;
+  tradeCount: number;
+  verifiedQuantityKg: number;
+};
+
+export type MfpiResult = {
+  value: number;
+  baseValue: 100;
+  methodology: "MFPI_LASPEYRES_RELATIVE_V1";
+  cells: CellIndexResult[];
+  tradeCount: number;
+  verifiedQuantityKg: number;
+};
+
+export type MfpiCalculation =
+  | { status: "PUBLISHED"; result: MfpiResult }
+  | { status: "INSUFFICIENT_DATA"; missingCells: string[]; reason: string }
+  | { status: "INVALID_INPUT"; reason: string };
+
+const cellKey = (commodity: string, grade: string, market: string) =>
+  [commodity, grade, market].map(value => value.trim().toUpperCase()).join("|");
+
+function validCode(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0 && value.trim().length <= 64;
+}
+
+/** Quantity-weighted mean price for one homogeneous commodity/grade/market cell. */
+export function weightedCellPriceKes(
+  trades: VerifiedTradeForIndex[],
+): { pricePerKgKes: number; quantityKg: number; tradeCount: number } | null {
   if (!Array.isArray(trades) || trades.length === 0) return null;
-  let totalKg = 0;
-  let weightedSum = 0;
-  for (const t of trades) {
-    if (!Number.isFinite(t.price_KES) || !Number.isFinite(t.kg)) return null;
-    if (t.price_KES <= 0 || t.kg <= 0) return null;
-    totalKg += t.kg;
-    weightedSum += t.price_KES * t.kg;
+  let weightedValue = 0;
+  let quantityKg = 0;
+  const seen = new Set<string>();
+
+  for (const trade of trades) {
+    if (!trade || !validCode(trade.tradeId) ||
+        !validCode(trade.commodityCode) || !validCode(trade.gradeCode) ||
+        !validCode(trade.marketCode) ||
+        !Number.isFinite(trade.pricePerKgKes) || trade.pricePerKgKes <= 0 ||
+        !Number.isFinite(trade.quantityKg) || trade.quantityKg <= 0) return null;
+
+    const id = trade.tradeId.trim();
+    if (seen.has(id)) return null;
+    seen.add(id);
+
+    weightedValue += trade.pricePerKgKes * trade.quantityKg;
+    quantityKg += trade.quantityKg;
+    if (!Number.isFinite(weightedValue) || !Number.isFinite(quantityKg)) return null;
   }
-  if (totalKg <= 0) return null;
-  return weightedSum / totalKg;
+
+  if (quantityKg <= 0) return null;
+  return { pricePerKgKes: weightedValue / quantityKg, quantityKg, tradeCount: trades.length };
 }
-export function mfpiFromWeightedPrice(weightedPrice: number): number | null {
-  if (!Number.isFinite(weightedPrice) || weightedPrice <= 0) return null;
-  return BASE_MFPI + ((weightedPrice - BASE_WEIGHTED_PRICE) / BASE_WEIGHTED_PRICE * 100);
-}
-export function mfpiFromConfirmedTrades(trades: ConfirmedTradeInput[]): { weighted_price_kes: number; mfpi: number } | null {
-  const wp = weightedPriceKes(trades);
-  if (wp === null) return null;
-  const mfpi = mfpiFromWeightedPrice(wp);
-  if (mfpi === null) return null;
-  return { weighted_price_kes: wp, mfpi };
+
+/**
+ * Calculate a fixed-weight basket from complete, homogeneous cells.
+ * Sample sufficiency and trade verification must be enforced upstream.
+ */
+export function calculateMfpi(
+  trades: VerifiedTradeForIndex[],
+  basket: IndexCellDefinition[],
+): MfpiCalculation {
+  if (!Array.isArray(trades) || !Array.isArray(basket) || basket.length === 0) {
+    return { status: "INVALID_INPUT", reason: "Trades and a non-empty approved basket are required." };
+  }
+
+  const definitions = new Map<string, IndexCellDefinition>();
+  let weightTotal = 0;
+
+  for (const item of basket) {
+    if (!item || !validCode(item.commodityCode) || !validCode(item.gradeCode) ||
+        !validCode(item.marketCode) ||
+        !Number.isFinite(item.basePricePerKgKes) || item.basePricePerKgKes <= 0 ||
+        !Number.isFinite(item.weight) || item.weight <= 0) {
+      return { status: "INVALID_INPUT", reason: "Basket contains an invalid cell, base price or weight." };
+    }
+    const key = cellKey(item.commodityCode, item.gradeCode, item.marketCode);
+    if (definitions.has(key)) {
+      return { status: "INVALID_INPUT", reason: `Duplicate basket cell: ${key}` };
+    }
+    definitions.set(key, item);
+    weightTotal += item.weight;
+  }
+
+  if (!Number.isFinite(weightTotal) || Math.abs(weightTotal - 1) > 1e-9) {
+    return { status: "INVALID_INPUT", reason: "Approved basket weights must sum to 1." };
+  }
+
+  const grouped = new Map<string, VerifiedTradeForIndex[]>();
+  const seenTradeIds = new Set<string>();
+  for (const trade of trades) {
+    if (!trade || !validCode(trade.tradeId) || !validCode(trade.commodityCode) ||
+        !validCode(trade.gradeCode) || !validCode(trade.marketCode) ||
+        !Number.isFinite(trade.pricePerKgKes) || trade.pricePerKgKes <= 0 ||
+        !Number.isFinite(trade.quantityKg) || trade.quantityKg <= 0) {
+      return { status: "INVALID_INPUT", reason: "Trade input contains invalid identifiers, price or quantity." };
+    }
+    const tradeId = trade.tradeId.trim();
+    if (seenTradeIds.has(tradeId)) {
+      return { status: "INVALID_INPUT", reason: `Duplicate trade ID: ${tradeId}` };
+    }
+    seenTradeIds.add(tradeId);
+
+    const key = cellKey(trade.commodityCode, trade.gradeCode, trade.marketCode);
+    if (!definitions.has(key)) continue;
+    const group = grouped.get(key) ?? [];
+    group.push(trade);
+    grouped.set(key, group);
+  }
+
+  const missingCells: string[] = [];
+  const cells: CellIndexResult[] = [];
+  for (const [key, definition] of definitions) {
+    const group = grouped.get(key) ?? [];
+    const aggregate = weightedCellPriceKes(group);
+    if (!aggregate) {
+      missingCells.push(key);
+      continue;
+    }
+    cells.push({
+      key,
+      commodityCode: definition.commodityCode,
+      gradeCode: definition.gradeCode,
+      marketCode: definition.marketCode,
+      currentPricePerKgKes: aggregate.pricePerKgKes,
+      basePricePerKgKes: definition.basePricePerKgKes,
+      priceRelative: aggregate.pricePerKgKes / definition.basePricePerKgKes,
+      weight: definition.weight,
+      tradeCount: aggregate.tradeCount,
+      verifiedQuantityKg: aggregate.quantityKg,
+    });
+  }
+
+  if (missingCells.length > 0) {
+    return {
+      status: "INSUFFICIENT_DATA",
+      missingCells,
+      reason: "One or more approved basket cells have no eligible verified trades.",
+    };
+  }
+
+  const value = 100 * cells.reduce((sum, cell) => sum + cell.weight * cell.priceRelative, 0);
+  if (!Number.isFinite(value) || value <= 0) {
+    return { status: "INVALID_INPUT", reason: "Calculated index is not a finite positive number." };
+  }
+
+  return {
+    status: "PUBLISHED",
+    result: {
+      value,
+      baseValue: 100,
+      methodology: "MFPI_LASPEYRES_RELATIVE_V1",
+      cells,
+      tradeCount: cells.reduce((sum, cell) => sum + cell.tradeCount, 0),
+      verifiedQuantityKg: cells.reduce((sum, cell) => sum + cell.verifiedQuantityKg, 0),
+    },
+  };
 }
