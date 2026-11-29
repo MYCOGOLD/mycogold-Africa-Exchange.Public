@@ -38,6 +38,25 @@ describe("MFPI fixed-weight basket calculation", () => {
     assert.equal(result.result.methodology, "MFPI_LASPEYRES_RELATIVE_V1");
   });
 
+  it("produces identical output when trade and basket input order changes", () => {
+    const forward = calculateMfpi(trades, basket);
+    const reversed = calculateMfpi([...trades].reverse(), [...basket].reverse());
+    assert.deepEqual(reversed, forward);
+    assert.deepEqual(
+      weightedCellPriceKes(trades.slice(0, 2).reverse()),
+      weightedCellPriceKes(trades.slice(0, 2)),
+    );
+  });
+
+  it("rejects arithmetic overflow instead of returning a non-finite cell price", () => {
+    const extreme = {
+      ...trades[0],
+      pricePerKgKes: Number.MAX_VALUE,
+      quantityKg: 2,
+    };
+    assert.equal(weightedCellPriceKes([extreme]), null);
+  });
+
   it("does not publish when a required basket cell has no eligible trades", () => {
     const result = calculateMfpi(trades.slice(0, 2), basket);
     assert.equal(result.status, "INSUFFICIENT_DATA");
