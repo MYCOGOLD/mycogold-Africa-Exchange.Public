@@ -33,6 +33,8 @@ const hardeningMigration = read('supabase/migrations/20261117063816_harden_publi
 const storageWriteMigration = read('supabase/migrations/20261118110548_restrict_client_storage_writes.sql')
 const ledgerMigration = read('supabase/migrations/20261117070000_create_double_entry_ledger.sql')
 const mcgIssuanceMigration = read('supabase/migrations/20261129120000_harden_mcg_reward_issuance.sql')
+const mfpiSource = read('lib/mfpi.ts')
+const mfpiTests = read('lib/mfpi.test.ts')
 const stkRoute = read('app/api/orders/[id]/stk/route.ts')
 const mpesaCallbackRoute = read('app/api/payments/mpesa/callback/route.ts')
 const paymentConfigRoute = read('app/api/payments/config/route.ts')
@@ -107,6 +109,13 @@ check(/set search_path = ''/i.test(hardeningMigration)
   && /grant execute on function public\.compute_mfpi_daily\(\) to service_role/i.test(hardeningMigration)
   && /grant execute on function public\.verify_trade_and_reward[\s\S]*?to service_role/i.test(hardeningMigration),
   'Privileged reward and MFPI functions must use pinned paths and least-privilege grants.')
+check(/function validCellCode/.test(mfpiSource)
+  && /validCellCode\(trade\.commodityCode\)/.test(mfpiSource)
+  && /validCellCode\(item\.commodityCode\)/.test(mfpiSource)
+  && /validCellCode\(trade\.marketCode\)/.test(mfpiSource)
+  && /ambiguous dimension codes in both public calculation entry points/.test(mfpiTests),
+  'MFPI public calculation entry points must enforce canonical dimension identifiers.')
+
 check(/create table if not exists public\.mcg_reward_events/i.test(mcgIssuanceMigration)
   && /source_event_key text not null unique/i.test(mcgIssuanceMigration)
   && /unique \(user_id, trade_id, reason\)/i.test(mcgIssuanceMigration)
