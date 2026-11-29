@@ -78,8 +78,8 @@ export function weightedCellPriceKes(
 
   for (const trade of trades) {
     if (!trade || !validCode(trade.tradeId) ||
-        !validCode(trade.commodityCode) || !validCode(trade.gradeCode) ||
-        !validCode(trade.marketCode) ||
+        !validCellCode(trade.commodityCode) || !validCellCode(trade.gradeCode) ||
+        !validCellCode(trade.marketCode) ||
         !Number.isFinite(trade.pricePerKgKes) || trade.pricePerKgKes <= 0 ||
         !Number.isFinite(trade.quantityKg) || trade.quantityKg <= 0) return null;
 
@@ -116,8 +116,8 @@ export function calculateMfpi(
   let weightTotal = 0;
 
   for (const item of basket) {
-    if (!item || !validCode(item.commodityCode) || !validCode(item.gradeCode) ||
-        !validCode(item.marketCode) ||
+    if (!item || !validCellCode(item.commodityCode) || !validCellCode(item.gradeCode) ||
+        !validCellCode(item.marketCode) ||
         !Number.isFinite(item.basePricePerKgKes) || item.basePricePerKgKes <= 0 ||
         !Number.isFinite(item.weight) || item.weight <= 0) {
       return { status: "INVALID_INPUT", reason: "Basket contains an invalid cell, base price or weight." };
@@ -137,8 +137,8 @@ export function calculateMfpi(
   const grouped = new Map<string, VerifiedTradeForIndex[]>();
   const seenTradeIds = new Set<string>();
   for (const trade of trades) {
-    if (!trade || !validCode(trade.tradeId) || !validCode(trade.commodityCode) ||
-        !validCode(trade.gradeCode) || !validCode(trade.marketCode) ||
+    if (!trade || !validCode(trade.tradeId) || !validCellCode(trade.commodityCode) ||
+        !validCellCode(trade.gradeCode) || !validCellCode(trade.marketCode) ||
         !Number.isFinite(trade.pricePerKgKes) || trade.pricePerKgKes <= 0 ||
         !Number.isFinite(trade.quantityKg) || trade.quantityKg <= 0) {
       return { status: "INVALID_INPUT", reason: "Trade input contains invalid identifiers, price or quantity." };
@@ -187,8 +187,9 @@ export function calculateMfpi(
     };
   }
 
-  const value = 100 * cells.reduce((sum, cell) => sum + cell.weight * cell.priceRelative, 0);
-  if (!Number.isFinite(value) || value <= 0) {
+  const weightedRelative = cells.reduce((sum, cell) => sum + cell.weight * cell.priceRelative, 0);
+  const value = 100 * weightedRelative;
+  if (!Number.isFinite(weightedRelative) || !Number.isFinite(value) || value <= 0) {
     return { status: "INVALID_INPUT", reason: "Calculated index is not a finite positive number." };
   }
 
