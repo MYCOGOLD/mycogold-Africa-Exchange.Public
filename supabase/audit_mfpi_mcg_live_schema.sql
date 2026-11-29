@@ -112,23 +112,21 @@ where n.nspname = 'public'
   )
 order by p.proname, identity_arguments;
 
--- 7) Effective function EXECUTE grants.
+-- 7) Effective function EXECUTE grants, including implicit defaults.
 select
-  n.nspname as schema_name,
   p.proname as function_name,
   pg_catalog.pg_get_function_identity_arguments(p.oid) as identity_arguments,
-  coalesce(grantee.rolname, 'PUBLIC') as grantee,
-  privilege_type,
-  is_grantable
-from information_schema.routine_privileges rp
-join pg_catalog.pg_namespace n on n.nspname = rp.routine_schema
-join pg_catalog.pg_proc p
-  on p.pronamespace = n.oid
- and p.proname = rp.routine_name
- and pg_catalog.pg_get_function_identity_arguments(p.oid) = rp.specific_name::text
-left join pg_catalog.pg_roles grantee on grantee.rolname = rp.grantee
-where rp.routine_schema = 'public'
-  and rp.routine_name in (
+  case when acl.grantee = 0 then 'PUBLIC'
+       else pg_catalog.pg_get_userbyid(acl.grantee) end as grantee,
+  acl.privilege_type,
+  acl.is_grantable
+from pg_catalog.pg_proc p
+join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+cross join lateral pg_catalog.aclexplode(
+  coalesce(p.proacl, pg_catalog.acldefault('f', p.proowner))
+) as acl
+where n.nspname = 'public'
+  and p.proname in (
     'compute_mfpi_daily', 'verify_trade_and_reward',
     'award_mcg', 'award_mcg_v2', 'get_public_mcg_tokenomics'
   )
