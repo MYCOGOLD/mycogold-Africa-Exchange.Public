@@ -98,7 +98,7 @@ test('rejects inherited fields and non-plain objects', () => {
   delete inherited.side
   assert.throws(
     () => parseCreateLimitOrderRequest(inherited, now),
-    (error: unknown) => error instanceof OrderContractError && error.code === 'MISSING_FIELD',
+    (error: unknown) => error instanceof OrderContractError && error.code === 'INVALID_OBJECT',
   )
 
   const classInstance = Object.assign(new (class {})(), valid)
