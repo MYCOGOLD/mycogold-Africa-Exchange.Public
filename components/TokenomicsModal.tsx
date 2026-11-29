@@ -53,21 +53,19 @@ export function TokenomicsModal({ open, onClose }: { open: boolean; onClose: () 
     if (!open) return
     let active = true
     setLoading(true)
+    setError('')
     async function load() {
       try {
         const supabase = createClient()
         const { data: rpcData, error: rpcError } = await supabase.rpc('get_public_mcg_tokenomics')
         if (!active) return
-        let parsed = rpcError ? null : parseTokenomics(rpcData)
-        if (!parsed) {
-          const { data: viewData } = await supabase.from('mcg_tokenomics')
-            .select('total_supply,minted,remaining,holders,total_awards')
-            .maybeSingle()
-          if (!active) return
-          parsed = parseTokenomics(viewData)
+        const parsed = rpcError ? null : parseTokenomics(rpcData)
+        if (parsed) {
+          setData(parsed)
+        } else {
+          setData(null)
+          setError('Reward programme data is unavailable. Please try again later.')
         }
-        if (parsed) setData(parsed)
-        else setError('Tokenomics data is unavailable.')
       } catch {
         if (active) setError('Tokenomics data is unavailable.')
       } finally {
@@ -84,9 +82,9 @@ export function TokenomicsModal({ open, onClose }: { open: boolean; onClose: () 
       <section className="glass w-full max-w-lg p-5" role="dialog" aria-modal="true" aria-labelledby="tokenomics-title">
         <header className="flex items-start justify-between gap-4">
           <div><p className="mono text-xs gold">MCG · MYCOGOLD CREDITS</p><h2 id="tokenomics-title" className="mt-1 text-xl font-bold">Reward programme</h2></div>
-          <button type="button" className="ghost-btn p-2" onClick={onClose} aria-label="Close tokenomics"><X size={18}/></button>
+          <button type="button" className="ghost-btn p-2" onClick={onClose} aria-label="Close reward programme"><X size={18}/></button>
         </header>
-        {loading ? <p className="muted mt-5 text-sm">Loading tokenomics…</p> : error ? <p className="mt-5 text-sm text-red-400">{error}</p> : data && <>
+        {loading ? <p className="muted mt-5 text-sm">Loading reward programme…</p> : error ? <p className="mt-5 text-sm text-red-400">{error}</p> : data && <>
           <dl className="mt-5 grid grid-cols-2 gap-3">
             {[
               ['Configured programme cap', data.total_supply],
