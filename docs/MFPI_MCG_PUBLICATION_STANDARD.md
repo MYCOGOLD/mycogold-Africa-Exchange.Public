@@ -226,3 +226,8 @@ The MCG v2 event map now also has a unique `(user_id, trade_id, reason)` constra
 
 
 The MCG v2 trade guard now requires the recipient to be either the verified trade's `seller_id` or `buyer_id`. This prevents unrelated accounts from claiming rewards against a valid trade. It does not yet define which participant earns each reward reason (for example, delivery versus confirmation); that business-policy mapping remains a required review before activation.
+ 
+
+## Additional engineering controls
+
+The MFPI helper rejects dimension codes outside its canonical identifier alphabet to avoid ambiguous compound-key parsing. The MCG v2 migration now fails early if required legacy columns, the configured pgcrypto digest function or a valid unique index on mcg_balances.user_id are absent. These are defensive preflight checks, not substitutes for inspecting the live schema or testing transaction behavior.
