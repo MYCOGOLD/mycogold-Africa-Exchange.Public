@@ -307,6 +307,29 @@ int main() {
   }
   require(rejected, "orders from different commodity books are rejected");
 
+  rejected = false;
+  try {
+    auto invalid_code = order("pipe-code", "buyer", Side::buy, 12'000, 1'000, 1);
+    invalid_code.market_code = "NAIROBI|MOMBASA";
+    (void)match_orders({invalid_code}, 1'000'000);
+  } catch (const std::invalid_argument&) { rejected = true; }
+  require(rejected, "book codes containing key delimiters are rejected");
+
+  rejected = false;
+  try {
+    auto lowercase_code = order("lowercase-code", "buyer", Side::buy, 12'000, 1'000, 1);
+    lowercase_code.commodity_code = "tomato";
+    (void)match_orders({lowercase_code}, 1'000'000);
+  } catch (const std::invalid_argument&) { rejected = true; }
+  require(rejected, "non-canonical lowercase book codes are rejected");
+
+  rejected = false;
+  try {
+    auto oversized_identity = order(std::string(129, 'x'), "buyer", Side::buy, 12'000, 1'000, 1);
+    (void)match_orders({oversized_identity}, 1'000'000);
+  } catch (const std::invalid_argument&) { rejected = true; }
+  require(rejected, "direct native callers cannot submit oversized identity strings");
+
   std::cout << "All C++ order-book tests passed.\n";
   return EXIT_SUCCESS;
 }
