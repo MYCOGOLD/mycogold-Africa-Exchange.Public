@@ -241,3 +241,8 @@ The v2 advisory lock only serializes writers that acquire the same lock. The leg
 ### MFPI input-validation clarification
 
 The canonical dimension-code rule is now enforced at both public calculation entry points, not merely declared as a helper. Malformed commodity, grade or market identifiers are rejected by the standalone weighted-price helper and the full index calculator. The final basket aggregation also rejects non-finite intermediate values. Tests have been added but are not yet executed.
+
+
+## Calculation reproducibility controls
+
+The MFPI calculation implementation sorts eligible trade inputs by stable trade ID and basket cells by canonical cell key before aggregation. It uses compensated summation for weighted prices, quantities and basket relatives, and rejects non-finite cell relatives or aggregate totals. This makes results independent of input row ordering for the same input set and reduces avoidable floating-point accumulation error. These controls do not replace decimal/fixed-point arithmetic, authoritative source verification, approved sample thresholds or independent publication review. The implementation remains a preliminary calculation helper, not a live index publication pipeline.
