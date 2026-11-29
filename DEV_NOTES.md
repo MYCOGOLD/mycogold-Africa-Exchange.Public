@@ -157,3 +157,14 @@ Next: obtain the audit output from the target Supabase project, define commodity
 - Commits: baseline audit update `1da904aa2736744cca7997b0ba8975d760bbc7a9`; exchange audit `d111e200f33534bdd6db180815fe4b5c0c574208`.
 
 Next: run the baseline audit in Supabase and preserve its complete output; run the exchange audit only if its prerequisites exist. Use the results to establish actual column semantics and reservation behavior before writing RPCs.
+
+## Phase 7 — matcher contract test expansion (2026-11-29)
+
+- Inspected the C++ matcher implementation and its existing test harness.
+- Added test coverage for maximum positive int64 price/quantity values, whitespace-only identity, invalid enum side, zero matching timestamp, mixed grade books, mixed commodity books and expiry exactly at the matching-time boundary.
+- The current matcher rejects duplicate order IDs and duplicate priority sequences within a snapshot, and validates positive price, quantity, expiry and row version. It sorts by price then unique sequence and emits maker price plus both source row versions.
+- No matcher implementation behavior was changed in this phase; this was a test-only expansion.
+- Verification status: tests were added remotely but have NOT been compiled or executed in this session. The full local CMake/CTest suite remains NOT RUN.
+- Test commit: `5b9c979c521dbe34b1d03382320ab3f046cdcd83`.
+
+Next: run `npm run engine:test` from a complete local checkout. Then add a database-backed priority allocator with a monotonic sequence scoped to the book; do not substitute a timestamp or rely on C++ tie-breaking to repair duplicate database priority values.
