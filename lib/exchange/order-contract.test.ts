@@ -91,3 +91,27 @@ test('rejects non-object and incomplete payloads', () => {
     (error: unknown) => error instanceof OrderContractError && error.code === 'MISSING_FIELD',
   )
 })
+
+test('rejects inherited fields and non-plain objects', () => {
+  const inherited = Object.create({ side: 'BUY' }) as Record<string, unknown>
+  Object.assign(inherited, valid)
+  delete inherited.side
+  assert.throws(
+    () => parseCreateLimitOrderRequest(inherited, now),
+    (error: unknown) => error instanceof OrderContractError && error.code === 'MISSING_FIELD',
+  )
+
+  const classInstance = Object.assign(new (class {})(), valid)
+  assert.throws(
+    () => parseCreateLimitOrderRequest(classInstance, now),
+    (error: unknown) => error instanceof OrderContractError && error.code === 'INVALID_OBJECT',
+  )
+})
+
+test('rejects symbol-keyed properties rather than silently ignoring them', () => {
+  const payload = { ...valid, [Symbol('internal')]: true }
+  assert.throws(
+    () => parseCreateLimitOrderRequest(payload, now),
+    (error: unknown) => error instanceof OrderContractError && error.code === 'UNKNOWN_FIELD',
+  )
+})
