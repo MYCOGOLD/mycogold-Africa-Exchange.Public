@@ -1,0 +1,156 @@
+# MycoGold Africa Exchange — Core Architecture
+
+Updated: 2026-11-29
+Target branch: codex/production-hardening-2026-11-25
+
+## 1. Current architecture boundaries
+
+The repository currently contains two distinct order concepts. They must remain distinct until a deliberate product and data-model migration is designed.
+
+### A. Listing-based buyer request workflow (existing application)
+
+- `public.listings` is the advertised produce supply.
+- `public.orders` records a buyer's request against one listing.
+- The request trigger derives buyer, seller, unit price and total from authenticated identity and the listing.
+- Listing row locks serialize requests and prevent aggregate active reservations from exceeding listed quantity.
+- Current statuses are `requested`, `accepted`, `rejected`, and `cancelled`.
+- This workflow is not a central limit order book and must not be represented as one.
+
+### B. Limit-order matching engine (PR #7)
+
+- C++20 receives a snapshot of active orders for one commodity, grade and market book.
+- It sorts BUY and SELL orders, applies price-time priority, emits proposed fills and prevents self-trading.
+- The Go service exposes the native matcher behind an HMAC-authenticated HTTP boundary.
+- The engine is a deterministic computation component. It does not own persistence, balances, inventory, payments or settlement.
+- The Next.js order workflow is not yet connected to this matcher.
+
+### C. Double-entry ledger (new additive subsystem)
+
+- `ledger_accounts`, `ledger_transactions` and `ledger_entries` form an accounting subsystem separate from the legacy MCG rewards ledger.
+- `post_ledger_transaction` is restricted to service_role.
+- Each committed transaction must have entries, balance per asset and use accounts whose asset matches the entry asset.
+- KES uses two decimal places; MCG uses eight.
+- Ledger rows are immutable; corrections require exact reversals.
+- The ledger is not itself a wallet, payment processor, escrow provider or proof of external cash settlement.
+
+## 2. Proposed authoritative execution boundary
+
+Do not let the C++ engine write to PostgreSQL. Keep it stateless and deterministic.
+
+A trusted server-side execution service should coordinate the following single database transaction:
+
+1. Authenticate the initiating service/user and authorise the requested book operation.
+2. Acquire a transaction-scoped lock for the exact commodity/grade/market book, and lock affected order and inventory/reservation rows in a deterministic order.
+3. Load only active, authorised, unexpired orders and capture immutable order IDs, versions, sides, quantities, prices and book identity.
+4. Call the C++ matcher with that snapshot. The matcher call is computation only; no external side effects.
+5. Validate every proposed fill against the locked database snapshot:
+   - buy and sell belong to the same exact book;
+   - sides are opposite and traders differ;
+   - both orders remain active, authorised and unexpired;
+   - order versions match the snapshot;
+   - execution price respects both limit prices and the maker-price rule;
+   - aggregate fill quantity does not exceed either remaining quantity;
+   - inventory and any buyer funds reservation are sufficient;
+   - no duplicate fill or invalid order pair exists.
+6. Insert execution batch and trade records with unique idempotency keys.
+7. Update remaining order quantities/statuses and inventory/funds reservations.
+8. Post balanced ledger entries for any accounting event that is actually due at this stage. Do not describe a match as a cash settlement.
+9. Insert durable outbox events in the same database transaction.
+10. Commit. Only after commit may an outbox worker publish notifications or downstream events.
+
+If any validation or write fails, roll back the entire execution transaction. A retry with the same idempotency key and identical request returns the prior result; reuse with different content must fail.
+
+## 3. Locking and concurrency
+
+- Use PostgreSQL as the source of truth, not process-local mutexes.
+- Lock the book and all affected rows in a stable sorted order to reduce deadlocks.
+- Enforce remaining quantity and reservation invariants inside the transaction.
+- Use optimistic order versions in addition to row locks so stale matcher proposals are rejected.
+- Set transaction and statement timeouts.
+- Retry only known transient serialization/deadlock errors, with bounded exponential backoff and jitter. Reuse the same idempotency key.
+- Never blindly retry an operation whose commit outcome is unknown; resolve it by querying the idempotency record.
+
+## 4. Data model to design before implementation
+
+The current `orders` table is listing-request oriented. Do not overload it with exchange limit-order semantics.
+
+Design separate tables (names provisional):
+- `exchange_books`: unique commodity, grade, market and quote-asset identity.
+- `exchange_orders`: trader, book, side, limit price, original/remaining quantity, time priority, status, expiry, version and idempotency key.
+- `exchange_execution_batches`: request hash, book, snapshot metadata, idempotency key and commit status.
+- `exchange_trades`: maker/taker order references, participants, execution price, quantity and execution timestamp.
+- `inventory_reservations`: seller inventory held against active sell orders.
+- `funds_reservations`: buyer funds held against active buy orders, if the product supports prepaid/reserved funds.
+- `transactional_outbox`: event type, aggregate ID, payload, attempt count, next attempt, published timestamp and dead-letter state.
+
+Final schema must be reconciled with the existing listings, profiles, KYC, delivery, payment and ledger tables before a migration is written.
+
+## 5. Financial and payment state model
+
+Keep these concepts separate:
+- order accepted;
+- order matched;
+- trade executed;
+- payment initiated;
+- payment confirmed by provider;
+- funds safeguarded/held by an authorised partner;
+- delivery confirmed;
+- settlement released;
+- refund or dispute.
+
+Daraja callbacks are external, duplicate-prone and untrusted until verified. Validate provider signatures/credentials as applicable, deduplicate provider event IDs, persist raw event metadata safely, process idempotently and reconcile against provider statements. Never mark funds settled solely because a browser says payment succeeded.
+
+A regulated escrow or safeguarding arrangement requires an appropriately authorised provider and Kenyan legal/regulatory review. A database ledger cannot substitute for this.
+
+## 6. Testing gates before enabling matching
+
+### Matcher unit/property tests
+- price-time ordering;
+- partial and multiple fills;
+- exact limit-price boundaries;
+- expired orders;
+- same-trader prevention;
+- mixed-book rejection;
+- duplicate IDs and priority sequences;
+- integer overflow boundaries;
+- deterministic results for identical input.
+
+### Database integration/concurrency tests
+- two buyers competing for the same inventory;
+- simultaneous fills against one order;
+- duplicate idempotency key, same payload;
+- duplicate idempotency key, different payload;
+- stale order version;
+- insufficient inventory/funds reservation;
+- cancellation racing with execution;
+- expiry racing with execution;
+- deadlock/serialization retry;
+- forced failure midway through posting, proving full rollback;
+- outbox event exists if and only if the transaction committed;
+- ledger entries balance per asset and exact reversal is enforced.
+
+### Operational tests
+- malformed/oversized payloads;
+- invalid and replayed HMAC requests;
+- gateway saturation and bounded concurrency;
+- process shutdown during request;
+- database outage and recovery;
+- outbox retries and dead-letter replay;
+- backup restore and ledger reconciliation.
+
+## 7. Performance measurement
+
+Benchmark the C++ matcher separately from end-to-end execution. Record:
+- order count and distribution;
+- compiler/build flags and hardware;
+- p50, p95 and p99 latency;
+- throughput;
+- allocation/peak memory;
+- fill count;
+- deterministic seed/input fixture.
+
+End-to-end metrics must include database lock wait, transaction duration, rows touched, retries, outbox lag and API latency. Do not claim low latency or high throughput without reproducible measurements.
+
+## 8. Current release status
+
+The codebase is under active development. PR #7 contains the native matching engine, Go gateway and ledger migration, but local full-suite verification has not been demonstrated in this audit. The application order workflow is not yet wired to the matcher. Do not enable real-money matching, escrow or settlement until all relevant tests, security review, payment-provider arrangements and operational controls are complete.
