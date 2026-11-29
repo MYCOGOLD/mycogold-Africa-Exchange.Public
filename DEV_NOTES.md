@@ -146,3 +146,14 @@ Added supabase/audit_exchange_readiness.sql, a read-only SQL audit intended to r
 No application migration or RPC was added in this phase. The audit script was committed but not executed against Supabase. No database state was changed and no integration tests were run.
 
 Next: obtain the audit output from the target Supabase project, define commodity-specific quantity/price units and a monotonic priority allocator, then design a shared inventory reservation authority and funding model. Only then implement submit/cancel RPCs.
+
+
+## Phase 6 — safe audit separation (2026-11-29)
+
+- Reworked `supabase/audit_exchange_readiness.sql` into a baseline audit that can run before the Phase 3 exchange tables exist. Its relation/column/constraint/RLS/grant/function checks are based on catalog views and do not directly query optional application tables.
+- Added `supabase/audit_exchange_execution_readiness.sql` for product catalog/listing distributions and exchange reservation/book/order state. It documents its required base tables and Phase 3 migration prerequisite.
+- This prevents the earlier script's exchange-specific direct references from aborting a baseline audit when the exchange migration is absent.
+- Both scripts are read-only by inspection. Neither has been executed against the target Supabase database; live schema facts remain unknown. The exchange-specific script must only be run after confirming all documented prerequisites.
+- Commits: baseline audit update `1da904aa2736744cca7997b0ba8975d760bbc7a9`; exchange audit `d111e200f33534bdd6db180815fe4b5c0c574208`.
+
+Next: run the baseline audit in Supabase and preserve its complete output; run the exchange audit only if its prerequisites exist. Use the results to establish actual column semantics and reservation behavior before writing RPCs.
