@@ -154,3 +154,8 @@ End-to-end metrics must include database lock wait, transaction duration, rows t
 ## 8. Current release status
 
 The codebase is under active development. PR #7 contains the native matching engine, Go gateway and ledger migration, but local full-suite verification has not been demonstrated in this audit. The application order workflow is not yet wired to the matcher. Do not enable real-money matching, escrow or settlement until all relevant tests, security review, payment-provider arrangements and operational controls are complete.
+
+
+## 9. Schema implementation checkpoint
+
+Migration `20261129090000_create_exchange_execution_schema.sql` introduces isolated limit-order-book tables for books, exchange orders, execution batches, trades, inventory/funds reservations and a transactional outbox. It leaves the existing listing-based `public.orders` workflow unchanged. Books default to disabled and the new tables have no client-role grants. This is scaffolding only: database RPCs, matcher integration, ledger posting and settlement are not implemented. Cross-table execution invariants must be enforced by the authoritative transaction and tested against PostgreSQL before activation.
