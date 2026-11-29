@@ -86,3 +86,20 @@ Do not add arbitrary AI, blockchain, token, or quantum claims to the core. Optim
 - No financial execution code or production migration was changed in this phase. This is intentional: schema and transaction semantics must be reconciled with existing listings, order requests, KYC, delivery and payment flows before adding authoritative trade tables.
 - Required next implementation: design a separate exchange limit-order schema and database RPC/transaction; add integration tests for concurrency, stale snapshots, duplicate retries, rollback, inventory/funds reservations and ledger balancing before enabling any real-money path.
 - Full local C++/Go/TypeScript/Next.js/Supabase integration test suite remains NOT RUN in this remote repository-only session.
+
+
+## Phase 3 — isolated exchange schema (2026-11-29)
+
+- Added additive migration `20261129090000_create_exchange_execution_schema.sql`.
+- Added separate `exchange_books`, `exchange_orders`, `exchange_execution_batches`, `exchange_trades`, `exchange_inventory_reservations`, `exchange_funds_reservations` and `transactional_outbox` tables.
+- Existing listing-based `public.orders` was not altered. No existing production order path is redirected.
+- New book rows are disabled by default. All new tables have RLS enabled and no grants for anon/authenticated; service-role-only access is a temporary safety boundary, not permission to expose service-role credentials.
+- Migration does not add order submission RPC, matcher integration, funds movement, ledger posting or settlement. Those remain unimplemented.
+- Cross-table invariants (same-book order pairing, participant/side consistency, aggregate remaining quantity, reservation totals, execution price versus limit prices) require enforcement in the forthcoming database execution RPC and/or additional constraints/triggers.
+- Verification: migration was authored and committed remotely but was NOT applied to Supabase/PostgreSQL and was NOT tested. No local test/build was run in this remote-only session.
+
+### Next P0 gates
+1. Add SQL integration tests using a disposable local PostgreSQL/Supabase instance.
+2. Implement atomic submit/cancel RPCs with idempotency and row locking.
+3. Implement commit-match-batch RPC validating fills against locked order versions and reservations, writing trades/order updates/ledger/outbox atomically.
+4. Add concurrency and rollback tests before enabling any book.
