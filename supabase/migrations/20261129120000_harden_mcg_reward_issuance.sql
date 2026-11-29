@@ -13,7 +13,9 @@ create table if not exists public.mcg_reward_events (
   ledger_entry_id uuid,
   created_at timestamptz not null default now(),
   constraint mcg_reward_events_source_key_length
-    check (char_length(source_event_key) between 8 and 200)
+    check (char_length(source_event_key) between 8 and 200),
+  constraint mcg_reward_events_user_trade_reason_unique
+    unique (user_id, trade_id, reason)
 );
 
 create index if not exists mcg_reward_events_user_created_idx
