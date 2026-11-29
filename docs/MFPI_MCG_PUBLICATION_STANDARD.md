@@ -190,3 +190,20 @@ Do not publish a conversion rate, market price, yield, return, backing claim or 
 - [ ] Publish a clear user explanation and support/dispute process.
 
 **Release rule:** this proposed methodology may be published with its status clearly marked. A live MFPI value or monetary MCG claim must not be published until its release gates are met.
+
+
+## Implementation checkpoint — calculation primitives and UI wording (2026-11-29)
+
+- Replaced the single-anchor helper with pure fixed-weight basket calculation primitives in `lib/mfpi.ts`.
+- The function accepts already verified, homogeneous trade inputs and an approved basket with base prices and fixed weights. It validates duplicate trade IDs, duplicate basket cells, positive finite prices/quantities, and weights summing to one.
+- It returns `INSUFFICIENT_DATA` when any approved basket cell has no input trades; it does not fabricate a value or substitute asking prices.
+- Added unit tests in `lib/mfpi.test.ts` for weighted cell prices, basket math, missing cells, malformed weights, duplicate cells/trades and invalid values.
+- This is a calculation library only. It does not authenticate trades, fetch the database, enforce minimum sample sizes/counterparty counts, apply outlier/staleness rules, persist snapshots or publish a live index. No MFPI value should be displayed from this helper until those controls are implemented.
+- Updated the MCG modal to call the feature a reward programme and disclose that MCG is non-cash, has no guaranteed KES value and is not currently represented as transferable/redeemable. Supply labels now distinguish configured programme cap from recorded ledger awards.
+- Code commits: MFPI calculation `8b546c3`; MFPI tests `4d938e6`; MCG UI clarification `460e72d`.
+
+## MCG issuance security finding
+
+The inspected `award_mcg` function in migration `20261117063816_harden_public_access_and_function_search_paths.sql` accepts a caller-supplied amount and reason, checks the daily cap using a read-then-write sum, and appends a hash using the latest ledger row. The inspected function has no explicit source-event idempotency key or per-user/day serialization. Concurrent requests may therefore race the daily cap, duplicate a qualifying award, or compete on the global hash-chain tip unless other live constraints/locking mechanisms prevent it. Those controls have not been verified here.
+
+Do not expand or enable MCG issuance until the live table constraints and function grants are inspected and a replacement transaction design enforces policy-derived award amounts, source-event idempotency, per-user/day locking, and safe ledger sequencing. This finding is a repository-source review, not a live-database exploit or proof of deployed behavior.
