@@ -236,3 +236,8 @@ The MFPI helper rejects dimension codes outside its canonical identifier alphabe
 ### Additional MCG v2 deployment blocker — legacy writer coordination
 
 The v2 advisory lock only serializes writers that acquire the same lock. The legacy `award_mcg` function has not yet been proven to use that lock. If both functions can write to `mcg_ledger` concurrently, v2's lock cannot guarantee a single global hash-chain tip or a race-free daily cap across both paths. Before activation, either migrate all issuance callers to one coordinated writer and revoke the legacy writer's execution path, or update both writers to share the same lock protocol in a reviewed migration. Do not enable v2 while an uncoordinated legacy writer remains active.
+ 
+
+### MFPI input-validation clarification
+
+The canonical dimension-code rule is now enforced at both public calculation entry points, not merely declared as a helper. Malformed commodity, grade or market identifiers are rejected by the standalone weighted-price helper and the full index calculator. The final basket aggregation also rejects non-finite intermediate values. Tests have been added but are not yet executed.
