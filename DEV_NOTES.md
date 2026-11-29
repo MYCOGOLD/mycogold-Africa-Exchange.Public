@@ -212,3 +212,14 @@ This is a source-level correction only. The test cases are committed but have no
 
 - Follow-up refinement: basket-weight validation now uses the same canonical cell ordering and compensated summation, so its tolerance check is not dependent on caller basket order.
 - Extended `scripts/check-production-safety.mjs` to assert the deterministic MFPI path and the new regression tests are present. This is a static source assertion; it has not itself been executed here.
+
+
+## Phase 18 — order payload and Go/C++ boundary hardening (2026-11-29)
+
+- `lib/exchange/order-contract.ts`: accepts only plain JSON-like objects (ordinary or null prototype), requires every contract field to be an own property, and rejects unknown symbol-keyed properties. This prevents inherited values from satisfying required fields and prevents non-JSON object instances from crossing the public payload boundary.
+- `lib/exchange/order-contract.test.ts`: added regressions for inherited/custom-prototype objects, class instances and symbol-keyed properties.
+- `services/matcher-go/engine/engine.go`: validates positive matching timestamp, positive price/quantity/priority/expiry/version, canonical uppercase book codes, whitespace-only identity rejection, embedded NUL rejection and field/arena size limits before allocating C buffers or calling C++.
+- `services/matcher-go/engine/engine_test.go`: added regression cases for invalid numeric fields, zero match time, malformed book codes and embedded NUL identities.
+- `scripts/check-production-safety.mjs`: added static assertions requiring these TypeScript and Go boundary controls and their regression tests.
+- Scope: this is input-boundary hardening only. It does not authenticate trader identity, allocate authoritative priority, persist orders, verify inventory/funds, or commit trades. Those remain database/service responsibilities.
+- Verification: files were re-fetched and reviewed after commits. TypeScript tests, Go tests, cgo build, C++ build and the static safety script have NOT been executed in this remote GitHub-only session. No live database or payment integration was changed.
