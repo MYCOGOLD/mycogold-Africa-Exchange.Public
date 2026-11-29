@@ -1,4 +1,43 @@
 -- Harden MCG reward issuance without rewriting the historic ledger.
+-- Fail before changing schema if the live project does not match the
+-- legacy relations/columns this additive function depends on.
+do $preflight$
+declare
+  missing text[];
+begin
+  select array_agg(required.column_name)
+    into missing
+  from (values
+    ('verified_trades', 'trade_id'),
+    ('verified_trades', 'seller_id'),
+    ('verified_trades', 'buyer_id'),
+    ('mcg_ledger', 'id'),
+    ('mcg_ledger', 'user_id'),
+    ('mcg_ledger', 'amount'),
+    ('mcg_ledger', 'reason'),
+    ('mcg_ledger', 'trade_id'),
+    ('mcg_ledger', 'entry_hash'),
+    ('mcg_ledger', 'prev_hash'),
+    ('mcg_ledger', 'created_at'),
+    ('mcg_balances', 'user_id'),
+    ('mcg_balances', 'balance'),
+    ('mcg_balances', 'updated_at')
+  ) as required(table_name, column_name)
+  where not exists (
+    select 1
+    from information_schema.columns actual
+    where actual.table_schema = 'public'
+      and actual.table_name = required.table_name
+      and actual.column_name = required.column_name
+  );
+
+  if missing is not null then
+    raise exception 'MCG v2 migration blocked: required live columns missing: %',
+      array_to_string(missing, ', ');
+  end if;
+end;
+$preflight$;
+
 -- Only verified trade events are supported in this v2 function.
 -- Apply only after reviewing the live schema and testing in a disposable database.
 
@@ -71,7 +110,7 @@ begin
   if not exists (
     select 1
     from public.verified_trades t
-    where t.trade_id = p_trade_id
+    where t.trade_id::text = p_trade_id
       and (t.seller_id = p_user_id or t.buyer_id = p_user_id)
   ) then
     raise exception 'Verified trade not found or user is not a trade participant';
