@@ -106,7 +106,6 @@ export function weightedCellPriceKes(
     const id = trade.tradeId.trim();
     if (seen.has(id)) return null;
     seen.add(id);
-
   }
 
   const orderedTrades = [...trades].sort((a, b) => compareStableId(a.tradeId.trim(), b.tradeId.trim()));
@@ -184,6 +183,10 @@ export function calculateMfpi(
       missingCells.push(key);
       continue;
     }
+    const priceRelative = aggregate.pricePerKgKes / definition.basePricePerKgKes;
+    if (!Number.isFinite(priceRelative) || priceRelative <= 0) {
+      return { status: "INVALID_INPUT", reason: `Invalid price relative for cell: ${key}` };
+    }
     cells.push({
       key,
       commodityCode: definition.commodityCode,
@@ -191,7 +194,7 @@ export function calculateMfpi(
       marketCode: definition.marketCode,
       currentPricePerKgKes: aggregate.pricePerKgKes,
       basePricePerKgKes: definition.basePricePerKgKes,
-      priceRelative: aggregate.pricePerKgKes / definition.basePricePerKgKes,
+      priceRelative,
       weight: definition.weight,
       tradeCount: aggregate.tradeCount,
       verifiedQuantityKg: aggregate.quantityKg,
@@ -208,8 +211,12 @@ export function calculateMfpi(
 
   const weightedRelative = compensatedSum(cells.map(cell => cell.weight * cell.priceRelative));
   const value = 100 * weightedRelative;
-  if (!Number.isFinite(weightedRelative) || !Number.isFinite(value) || value <= 0) {
-    return { status: "INVALID_INPUT", reason: "Calculated index is not a finite positive number." };
+  const verifiedQuantityKg = compensatedSum(cells.map(cell => cell.verifiedQuantityKg));
+  const tradeCount = cells.reduce((sum, cell) => sum + cell.tradeCount, 0);
+  if (!Number.isFinite(weightedRelative) || !Number.isFinite(value) || value <= 0 ||
+      !Number.isFinite(verifiedQuantityKg) || verifiedQuantityKg <= 0 ||
+      !Number.isSafeInteger(tradeCount) || tradeCount <= 0) {
+    return { status: "INVALID_INPUT", reason: "Calculated index or aggregate totals are not finite and positive." };
   }
 
   return {
@@ -219,8 +226,8 @@ export function calculateMfpi(
       baseValue: 100,
       methodology: "MFPI_LASPEYRES_RELATIVE_V1",
       cells,
-      tradeCount: cells.reduce((sum, cell) => sum + cell.tradeCount, 0),
-      verifiedQuantityKg: compensatedSum(cells.map(cell => cell.verifiedQuantityKg)),
+      tradeCount,
+      verifiedQuantityKg,
     },
   };
 }
