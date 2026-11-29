@@ -129,3 +129,20 @@ Required next work:
 6. Only after these pass, implement atomic match-batch commit and connect the C++ matcher as a proposal generator.
 
 Verification: source migrations were inspected remotely. No new RPC or migration was written in this phase; no PostgreSQL instance was available or used, and no SQL tests were executed.
+
+
+## Phase 5 — order-contract and schema audit (2026-11-29)
+
+Further source inspection found a contract mismatch that must be resolved before RPC implementation:
+
+- The TypeScript request contract and C++ matcher use integer KES cents per kilogram and integer grams.
+- The exchange SQL schema currently stores price and quantity as generic numeric(24,8) values without an explicit unit contract.
+- The SQL schema uses time_priority timestamptz; the C++ matcher requires a positive, unique integer priority sequence within the matching snapshot. Timestamp alone does not guarantee a unique, deterministic priority sequence.
+- The product catalog contains category/variety labels but no canonical unit, grade, lot size, allowed quantity increment or price tick. The listing schema's actual unit semantics must be established from live data and business operations, not inferred from column names.
+- The TypeScript and C++ contract uses uppercase BUY/SELL at the API boundary, while the database schema stores lowercase buy/sell. A trusted adapter must normalise and validate this boundary.
+
+Added supabase/audit_exchange_readiness.sql, a read-only SQL audit intended to report table existence, actual columns/types, constraints, catalog labels, listing quantity/price distributions, reservation totals, exchange book/order state, RLS/grants and relevant security-definer functions. Sections querying exchange-specific tables require the Phase 3 migration to have been applied; run the existence/column checks first and skip exchange-only sections if those relations do not exist.
+
+No application migration or RPC was added in this phase. The audit script was committed but not executed against Supabase. No database state was changed and no integration tests were run.
+
+Next: obtain the audit output from the target Supabase project, define commodity-specific quantity/price units and a monotonic priority allocator, then design a shared inventory reservation authority and funding model. Only then implement submit/cancel RPCs.
