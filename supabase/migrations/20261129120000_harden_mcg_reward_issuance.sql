@@ -69,10 +69,12 @@ begin
   end if;
 
   if not exists (
-    select 1 from public.verified_trades t
+    select 1
+    from public.verified_trades t
     where t.trade_id = p_trade_id
+      and (t.seller_id = p_user_id or t.buyer_id = p_user_id)
   ) then
-    raise exception 'Trade not verified - cannot award MCG';
+    raise exception 'Verified trade not found or user is not a trade participant';
   end if;
 
   -- Idempotency reservation. A concurrent retry waits on the unique key.
