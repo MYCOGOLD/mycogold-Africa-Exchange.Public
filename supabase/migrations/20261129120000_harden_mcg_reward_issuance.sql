@@ -35,6 +35,29 @@ begin
     raise exception 'MCG v2 migration blocked: required live columns missing: %',
       array_to_string(missing, ', ');
   end if;
+
+  if pg_catalog.to_regprocedure('extensions.digest(bytea,text)') is null then
+    raise exception 'MCG v2 migration blocked: pgcrypto digest(bytea,text) is not installed in schema extensions';
+  end if;
+
+  if not exists (
+    select 1
+    from pg_catalog.pg_index i
+    join pg_catalog.pg_class t on t.oid = i.indrelid
+    join pg_catalog.pg_namespace n on n.oid = t.relnamespace
+    join pg_catalog.pg_attribute a
+      on a.attrelid = t.oid
+     and a.attname = 'user_id'
+     and not a.attisdropped
+    where n.nspname = 'public'
+      and t.relname = 'mcg_balances'
+      and i.indisunique
+      and i.indisvalid
+      and i.indnkeyatts = 1
+      and i.indkey[0] = a.attnum
+  ) then
+    raise exception 'MCG v2 migration blocked: mcg_balances.user_id needs a valid single-column unique constraint/index';
+  end if;
 end;
 $preflight$;
 
