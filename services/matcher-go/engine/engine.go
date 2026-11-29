@@ -12,6 +12,7 @@ import "C"
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"unsafe"
 )
 
@@ -63,8 +64,17 @@ func Match(orders []Order, now int64) (Result, error) {
 		if order.Side != "BUY" && order.Side != "SELL" {
 			return Result{}, fmt.Errorf("orders[%d].side must be BUY or SELL", i)
 		}
+		if order.Price <= 0 || order.Quantity <= 0 {
+			return Result{}, fmt.Errorf("orders[%d] price and quantity must be positive", i)
+		}
+		if order.Priority == 0 || order.ExpiresAt <= 0 || order.Version == 0 {
+			return Result{}, fmt.Errorf("orders[%d] priority, expiry and version must be positive", i)
+		}
 		fields[i] = [5]string{order.OrderID, order.TraderID, order.CommodityCode, order.GradeCode, order.MarketCode}
 		for _, value := range fields[i] {
+			if strings.TrimSpace(value) == "" {
+				return Result{}, fmt.Errorf("orders[%d] identity fields must not be whitespace-only", i)
+			}
 			if len(value) == 0 || len(value) > maxFieldBytes {
 				return Result{}, fmt.Errorf("orders[%d] contains an empty or oversized identity field", i)
 			}
