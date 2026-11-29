@@ -51,7 +51,13 @@ const codePattern = /^[A-Z0-9][A-Z0-9_-]{0,31}$/
 const idempotencyPattern = /^[A-Za-z0-9._:-]{16,128}$/
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+function hasOwnField(value: Record<string, unknown>, field: string): boolean {
+  return Object.prototype.hasOwnProperty.call(value, field)
 }
 
 function requireCode(value: unknown, field: string): string {
@@ -83,14 +89,14 @@ export function parseCreateLimitOrderRequest(
     throw new OrderContractError('INVALID_OBJECT', 'Order request must be a JSON object.')
   }
 
-  for (const key of Object.keys(value)) {
+  for (const key of [...Object.keys(value), ...Object.getOwnPropertySymbols(value).map(String)]) {
     if (!allowedFields.has(key)) {
       throw new OrderContractError('UNKNOWN_FIELD', `Field ${key} is not accepted.`)
     }
   }
 
   for (const key of allowedFields) {
-    if (!(key in value)) {
+    if (!hasOwnField(value, key)) {
       throw new OrderContractError('MISSING_FIELD', `Field ${key} is required.`)
     }
   }
