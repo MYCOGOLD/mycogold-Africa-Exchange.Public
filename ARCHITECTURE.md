@@ -192,3 +192,11 @@ The readiness audit is now split by schema dependency. `supabase/audit_exchange_
 `supabase/audit_exchange_execution_readiness.sql` contains the data-level catalog, listing, reservation and exchange-book/order queries. It requires `public.listings`, `public.orders`, `public.product_catalog` and the Phase 3 exchange tables for its full contents. Confirm prerequisites from the baseline audit before running it.
 
 Both scripts are read-only. They have been committed to the repository but have not been executed against the target Supabase project. No live database state has been verified or changed in this phase.
+
+## 13. Phase 7 — matcher contract test coverage
+
+The C++ matcher tests now include boundary cases for maximum positive int64 price/quantity values, whitespace-only identity, invalid side enum, zero matching timestamp, mixed grade and commodity books, and expiry at the exact matching-time boundary. Existing coverage already exercises price-time ordering, partial fills, maker-price behavior, expired orders, self-trade prevention, duplicate IDs/sequences, source row versions and deterministic repeatability.
+
+The matcher implementation was not changed in this phase. Tests were committed but have not been compiled or executed in this remote repository session. Run `npm run engine:test` locally and record the compiler, CMake/CTest output and exit status.
+
+A unique monotonic database priority sequence remains a prerequisite. The C++ matcher correctly rejects duplicate priority values in one snapshot; a timestamp or deterministic tie-breaker must not be used as a substitute for the database assigning unique priority at order acceptance.
