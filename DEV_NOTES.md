@@ -75,3 +75,14 @@ Record exact command, toolchain versions, exit status and relevant logs. A comma
 ## Scope discipline
 
 Do not add arbitrary AI, blockchain, token, or quantum claims to the core. Optimise only after profiling. Keep money in integer minor units (KES cents) at boundaries and use explicit precision rules for any non-fiat commodity units. External integrations must be behind typed interfaces with deterministic local test doubles.
+
+
+## Phase 2 audit — order execution boundary (2026-11-29)
+
+- Confirmed the existing `public.orders` table is a listing-based buyer-request workflow, not a central limit order book. It has request/accept/reject/cancel states and listing-level reservation serialization.
+- Confirmed PR #7's C++ matcher is a stateless match-proposal component; the Go gateway wraps it but does not persist authoritative trades or ledger movements.
+- Confirmed the Next.js buyer-request workflow is not yet connected to the Go matcher. Do not wire it by simply forwarding existing `orders` rows: the semantics differ.
+- Added `ARCHITECTURE.md` defining the proposed database-owned execution transaction, row-lock/version checks, reservations, idempotency, ledger boundary, transactional outbox, payment state separation and verification gates.
+- No financial execution code or production migration was changed in this phase. This is intentional: schema and transaction semantics must be reconciled with existing listings, order requests, KYC, delivery and payment flows before adding authoritative trade tables.
+- Required next implementation: design a separate exchange limit-order schema and database RPC/transaction; add integration tests for concurrency, stale snapshots, duplicate retries, rollback, inventory/funds reservations and ledger balancing before enabling any real-money path.
+- Full local C++/Go/TypeScript/Next.js/Supabase integration test suite remains NOT RUN in this remote repository-only session.
