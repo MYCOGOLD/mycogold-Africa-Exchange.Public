@@ -207,3 +207,12 @@ Do not publish a conversion rate, market price, yield, return, backing claim or 
 The inspected `award_mcg` function in migration `20261117063816_harden_public_access_and_function_search_paths.sql` accepts a caller-supplied amount and reason, checks the daily cap using a read-then-write sum, and appends a hash using the latest ledger row. The inspected function has no explicit source-event idempotency key or per-user/day serialization. Concurrent requests may therefore race the daily cap, duplicate a qualifying award, or compete on the global hash-chain tip unless other live constraints/locking mechanisms prevent it. Those controls have not been verified here.
 
 Do not expand or enable MCG issuance until the live table constraints and function grants are inspected and a replacement transaction design enforces policy-derived award amounts, source-event idempotency, per-user/day locking, and safe ledger sequencing. This finding is a repository-source review, not a live-database exploit or proof of deployed behavior.
+
+
+## MCG v2 issuance hardening checkpoint (2026-11-29)
+
+A new additive migration, `supabase/migrations/20261129120000_harden_mcg_reward_issuance.sql`, introduces a service-role-only `award_mcg_v2` RPC and `mcg_reward_events` idempotency map. In this version, only verified-trade reward reasons DELIVERY (5 MCG), QUALITY (2 MCG) and CONFIRM (1 MCG) are supported. The amount is derived from the reason, not supplied by the caller. The source event key is unique; mismatched reuse is rejected. Per-user daily cap checks and the legacy global hash-chain append are serialized with transaction-scoped advisory locks. The timestamp is captured after the locks so chain ordering follows serialized append order.
+
+This migration has **not** been applied to Supabase and has not been run against a disposable database. The existing legacy `award_mcg` function remains present; callers must not be switched to v2 until the verified-trade ownership semantics, live table schema, migration ordering and backend callsites are reviewed. The new RPC checks that the trade ID exists in `verified_trades`, but does not yet establish that the trade belongs to the supplied user. That ownership binding is a mandatory pre-deployment gate. Do not grant browser execution or call the RPC from a client.
+
+The local production safety script now checks for the new idempotency, policy-derived amount, advisory lock and service-role-only grant patterns. These are static source assertions, not proof of SQL execution or concurrency correctness.
