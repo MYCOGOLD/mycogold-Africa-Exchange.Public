@@ -183,3 +183,12 @@ Next: run `npm run engine:test` from a complete local checkout. Then add a datab
 - Corrected the MCG v2 event map with unique `(user_id, trade_id, reason)` enforcement in addition to unique source event keys.
 - Extended static production safety checks to require the per-user/trade/reason uniqueness constraint.
 - No SQL migration was applied, no live data was accessed or modified, and no test suite was executed in this session.
+
+
+## 2026-11-29 continuation — input validation and migration preflight
+
+- MFPI dimension codes now use a restricted canonical alphabet (letters, digits, underscore and hyphen) because the internal cell key uses a pipe separator. This prevents ambiguous cell-key collisions. Added a regression test for delimiter injection.
+- MCG v2 migration now performs a preflight before creating its event table: required legacy columns must exist, extensions.digest(bytea,text) must be available, and mcg_balances.user_id must have a valid single-column unique index/constraint for the balance upsert.
+- Trade lookup casts the stored trade ID to text so UUID/text schema variants can be compared consistently; recipient eligibility still requires buyer or seller participation.
+- Static production-safety assertions now check these preflight conditions.
+- No migration was applied and no local test suite was executed. The migration remains blocked for production use until the read-only live schema audit confirms the assumptions and disposable-database tests validate SQL behavior.
