@@ -183,3 +183,12 @@ The current TypeScript and C++ contract uses integer KES cents per kilogram and 
 A read-only script, supabase/audit_exchange_readiness.sql, was added to collect live schema, catalog, listing, reservation, RLS and grant evidence. Its exchange-specific sections require the Phase 3 exchange tables to exist; run the existence/column checks first and skip those sections if the migration has not been applied. The script has not been run against Supabase.
 
 Do not implement exchange order RPCs against guessed unit semantics or priority behavior. The next input needed is the actual audit output from the target database, followed by a documented commodity contract and shared inventory reservation design. No production schema or data was changed in this phase.
+
+
+## 12. Phase 6 — audit execution safety
+
+The readiness audit is now split by schema dependency. `supabase/audit_exchange_readiness.sql` uses PostgreSQL catalog views to inspect relation presence, columns, constraints, RLS, grants and relevant security-definer functions without directly selecting from optional application or exchange tables. It is suitable as the first diagnostic script even when the Phase 3 exchange migration has not been applied.
+
+`supabase/audit_exchange_execution_readiness.sql` contains the data-level catalog, listing, reservation and exchange-book/order queries. It requires `public.listings`, `public.orders`, `public.product_catalog` and the Phase 3 exchange tables for its full contents. Confirm prerequisites from the baseline audit before running it.
+
+Both scripts are read-only. They have been committed to the repository but have not been executed against the target Supabase project. No live database state has been verified or changed in this phase.
