@@ -57,7 +57,13 @@ const cellKey = (commodity: string, grade: string, market: string) =>
   [commodity, grade, market].map(value => value.trim().toUpperCase()).join("|");
 
 function validCode(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0 && value.trim().length <= 64;
+  return typeof value === "string" && value.trim().length > 0 && value.trim().length <= 128;
+}
+
+function validCellCode(value: unknown): value is string {
+  // Cell keys use "|" as a separator; restrict dimensions to an unambiguous
+  // canonical code alphabet. Display names must be mapped to codes upstream.
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value.trim());
 }
 
 /** Quantity-weighted mean price for one homogeneous commodity/grade/market cell. */
