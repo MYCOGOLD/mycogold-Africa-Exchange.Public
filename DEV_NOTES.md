@@ -192,3 +192,10 @@ Next: run `npm run engine:test` from a complete local checkout. Then add a datab
 - Trade lookup casts the stored trade ID to text so UUID/text schema variants can be compared consistently; recipient eligibility still requires buyer or seller participation.
 - Static production-safety assertions now check these preflight conditions.
 - No migration was applied and no local test suite was executed. The migration remains blocked for production use until the read-only live schema audit confirms the assumptions and disposable-database tests validate SQL behavior.
+
+
+## 2026-11-29 continuation — MFPI validator reachability correction
+
+A source review found that the canonical dimension-code validator existed but the calculation entry points still called the broader generic string validator. Corrected both `weightedCellPriceKes` and `calculateMfpi` to enforce the canonical alphabet for commodity, grade and market codes. Added regression coverage for malformed trade codes in both public calculation entry points. Also made the final weighted-relative aggregate explicitly reject non-finite intermediate results.
+
+This is a source-level correction only. The test cases are committed but have not been executed in this environment.
