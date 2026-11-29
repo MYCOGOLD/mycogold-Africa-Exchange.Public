@@ -230,6 +230,83 @@ int main() {
             "larger deterministic snapshot reproduces every proposed fill");
   }
 
+
+  // Boundary and malformed-input regression tests.
+  rejected = false;
+  try {
+    auto whitespace_id = order("   ", "buyer", Side::buy, 12'000, 1'000, 1);
+    (void)match_orders({whitespace_id}, 1'000'000);
+  } catch (const std::invalid_argument&) {
+    rejected = true;
+  }
+  require(rejected, "whitespace-only order identity is rejected");
+
+  rejected = false;
+  try {
+    auto invalid_side = order("invalid-side", "buyer", Side::buy, 12'000, 1'000, 1);
+    invalid_side.side = static_cast<Side>(99);
+    (void)match_orders({invalid_side}, 1'000'000);
+  } catch (const std::invalid_argument&) {
+    rejected = true;
+  }
+  require(rejected, "unknown side enum is rejected");
+
+  rejected = false;
+  try {
+    (void)match_orders({order("zero-time", "buyer", Side::buy, 12'000, 1'000, 1)}, 0);
+  } catch (const std::invalid_argument&) {
+    rejected = true;
+  }
+  require(rejected, "zero matching timestamp is rejected");
+
+  const auto integer_limits = match_orders({
+      order("max-buy", "max-buyer", Side::buy,
+            std::numeric_limits<std::int64_t>::max(),
+            std::numeric_limits<std::int64_t>::max(), 1),
+      order("max-sell", "max-seller", Side::sell,
+            std::numeric_limits<std::int64_t>::max(),
+            std::numeric_limits<std::int64_t>::max(), 2)
+  }, 1'000'000);
+  require(integer_limits.fills.size() == 1 &&
+          integer_limits.fills[0].execution_price_kes_cents_per_kg ==
+              std::numeric_limits<std::int64_t>::max() &&
+          integer_limits.fills[0].quantity_grams ==
+              std::numeric_limits<std::int64_t>::max(),
+          "maximum positive int64 price and quantity match without overflow");
+
+  const auto expires_at_boundary = match_orders({
+      order("boundary-buy", "boundary-buyer", Side::buy, 12'000, 1'000, 1, 1'000'000),
+      order("boundary-sell", "boundary-seller", Side::sell, 10'000, 1'000, 2, 2'000'000)
+  }, 1'000'000);
+  require(expires_at_boundary.fills.empty(),
+          "an order expiring exactly at matching time is expired");
+
+  rejected = false;
+  try {
+    auto wrong_grade = order("wrong-grade", "seller", Side::sell, 10'000, 1'000, 2);
+    wrong_grade.grade_code = "GRADE_2";
+    (void)match_orders({
+        order("grade-buy", "buyer", Side::buy, 12'000, 1'000, 1),
+        wrong_grade
+    }, 1'000'000);
+  } catch (const std::invalid_argument&) {
+    rejected = true;
+  }
+  require(rejected, "orders from different grade books are rejected");
+
+  rejected = false;
+  try {
+    auto wrong_commodity = order("wrong-commodity", "seller", Side::sell, 10'000, 1'000, 2);
+    wrong_commodity.commodity_code = "ONION";
+    (void)match_orders({
+        order("commodity-buy", "buyer", Side::buy, 12'000, 1'000, 1),
+        wrong_commodity
+    }, 1'000'000);
+  } catch (const std::invalid_argument&) {
+    rejected = true;
+  }
+  require(rejected, "orders from different commodity books are rejected");
+
   std::cout << "All C++ order-book tests passed.\n";
   return EXIT_SUCCESS;
 }
