@@ -60,6 +60,13 @@ describe("MFPI fixed-weight basket calculation", () => {
     assert.equal(result.status, "INVALID_INPUT");
   });
 
+  it("rejects ambiguous dimension codes in both public calculation entry points", () => {
+    const malformedTrade = { ...trades[0], marketCode: "NAIROBI|MOMBASA" };
+    assert.equal(weightedCellPriceKes([malformedTrade]), null);
+    const result = calculateMfpi([malformedTrade, trades[2]], basket);
+    assert.equal(result.status, "INVALID_INPUT");
+  });
+
   it("rejects duplicate basket cells", () => {
     const result = calculateMfpi(trades, [basket[0], basket[0]]);
     assert.equal(result.status, "INVALID_INPUT");
