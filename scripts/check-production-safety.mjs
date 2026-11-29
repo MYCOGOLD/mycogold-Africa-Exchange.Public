@@ -35,6 +35,10 @@ const ledgerMigration = read('supabase/migrations/20261117070000_create_double_e
 const mcgIssuanceMigration = read('supabase/migrations/20261129120000_harden_mcg_reward_issuance.sql')
 const mfpiSource = read('lib/mfpi.ts')
 const mfpiTests = read('lib/mfpi.test.ts')
+const orderContractSource = read('lib/exchange/order-contract.ts')
+const orderContractTests = read('lib/exchange/order-contract.test.ts')
+const matcherGoSource = read('services/matcher-go/engine/engine.go')
+const matcherGoTests = read('services/matcher-go/engine/engine_test.go')
 const stkRoute = read('app/api/orders/[id]/stk/route.ts')
 const mpesaCallbackRoute = read('app/api/payments/mpesa/callback/route.ts')
 const paymentConfigRoute = read('app/api/payments/config/route.ts')
@@ -122,6 +126,23 @@ check(/function validCellCode/.test(mfpiSource)
   && /rejects overflow in cross-cell verified quantity totals/.test(mfpiTests)
   && /ambiguous dimension codes in both public calculation entry points/.test(mfpiTests),
   'MFPI must validate canonical identifiers, deterministic aggregation and finite aggregate totals with regression coverage.')
+
+check(/function isRecord/.test(orderContractSource)
+  && /prototype === Object\.prototype \|\| prototype === null/.test(orderContractSource)
+  && /hasOwnField\(value, key\)/.test(orderContractSource)
+  && /getOwnPropertySymbols/.test(orderContractSource)
+  && /rejects inherited fields and non-plain objects/.test(orderContractTests)
+  && /rejects symbol-keyed properties/.test(orderContractTests),
+  'Limit-order payload parser must accept only plain objects and reject inherited or unknown symbol fields.')
+
+check(/func canonicalCode/.test(matcherGoSource)
+  && /strings\.IndexByte\(value, 0\)/.test(matcherGoSource)
+  && /order\.Price <= 0 \|\| order\.Quantity <= 0/.test(matcherGoSource)
+  && /order\.Priority == 0 \|\| order\.ExpiresAt <= 0 \|\| order\.Version == 0/.test(matcherGoSource)
+  && /matching timestamp must be positive/.test(matcherGoSource)
+  && /TestMatchRejectsInvalidBoundaryValues/.test(matcherGoTests)
+  && /TestMatchRejectsInvalidNumericFieldsBeforeNativeCall/.test(matcherGoTests),
+  'Go matcher boundary must validate canonical book codes, NUL-free identities, positive numeric fields and timestamp before cgo.')
 
 check(/create table if not exists public\.mcg_reward_events/i.test(mcgIssuanceMigration)
   && /source_event_key text not null unique/i.test(mcgIssuanceMigration)
