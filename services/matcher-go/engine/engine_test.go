@@ -66,3 +66,30 @@ func TestMatchRejectsWhitespaceOnlyIdentityBeforeNativeCall(t *testing.T) {
 		t.Fatal("whitespace-only identity must be rejected")
 	}
 }
+
+func TestMatchRejectsInvalidBoundaryValues(t *testing.T) {
+	base := Order{
+		OrderID: "order-1", TraderID: "trader-1", CommodityCode: "TOMATO",
+		GradeCode: "GRADE_1", MarketCode: "NAIROBI", Side: "BUY",
+		Price: 12000, Quantity: 1000, Priority: 1, ExpiresAt: 2_000_000, Version: 1,
+	}
+	cases := []struct {
+		name string
+		mutate func(*Order)
+		now int64
+	}{
+		{"zero matching time", func(*Order) {}, 0},
+		{"lowercase commodity code", func(order *Order) { order.CommodityCode = "tomato" }, 1_000_000},
+		{"pipe in market code", func(order *Order) { order.MarketCode = "NAIROBI|MOMBASA" }, 1_000_000},
+		{"embedded NUL in identity", func(order *Order) { order.OrderID = "order\x00forged" }, 1_000_000},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			order := base
+			testCase.mutate(&order)
+			if _, err := Match([]Order{order}, testCase.now); err == nil {
+				t.Fatal("invalid boundary value must be rejected")
+			}
+		})
+	}
+}
