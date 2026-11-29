@@ -209,3 +209,6 @@ This is a source-level correction only. The test cases are committed but have no
 - Expanded `lib/mfpi.test.ts` with input-order invariance, cell-price overflow and cross-cell aggregate-overflow regressions.
 - Updated the publication standard to describe these reproducibility controls and their limitations.
 - Verification: source was re-fetched after writes and reviewed. The test suite, typecheck and local safety script have NOT been executed in this remote GitHub-only session. No MFPI data pipeline, database snapshot or public index publication was activated.
+
+- Follow-up refinement: basket-weight validation now uses the same canonical cell ordering and compensated summation, so its tolerance check is not dependent on caller basket order.
+- Extended `scripts/check-production-safety.mjs` to assert the deterministic MFPI path and the new regression tests are present. This is a static source assertion; it has not itself been executed here.
