@@ -200,3 +200,7 @@ The C++ matcher tests now include boundary cases for maximum positive int64 pric
 The matcher implementation was not changed in this phase. Tests were committed but have not been compiled or executed in this remote repository session. Run `npm run engine:test` locally and record the compiler, CMake/CTest output and exit status.
 
 A unique monotonic database priority sequence remains a prerequisite. The C++ matcher correctly rejects duplicate priority values in one snapshot; a timestamp or deterministic tie-breaker must not be used as a substitute for the database assigning unique priority at order acceptance.
+
+## 11. Matcher validation coverage checkpoint
+
+The C++ order-book test source now explicitly covers malformed whitespace-only identity, invalid side enum, non-positive matching time, maximum positive int64 price and quantity, exact expiry boundary, and rejection of mixed commodity or grade snapshots. These tests are committed but have not yet been compiled or executed in this session. The matcher remains a stateless proposal engine; these tests do not establish database execution safety or production readiness.
