@@ -103,3 +103,29 @@ Do not add arbitrary AI, blockchain, token, or quantum claims to the core. Optim
 2. Implement atomic submit/cancel RPCs with idempotency and row locking.
 3. Implement commit-match-batch RPC validating fills against locked order versions and reservations, writing trades/order updates/ledger/outbox atomically.
 4. Add concurrency and rollback tests before enabling any book.
+
+
+## Phase 4 — pre-RPC schema reconciliation (2026-11-29)
+
+Repository inspection of the existing migrations confirms:
+
+- The current buyer-request path is authenticated-user initiated. `prepare_order_request()` derives buyer/seller/price from the listing and serializes reservations by locking the listing row; active `requested` and `accepted` orders count against listing quantity.
+- The existing order terms are immutable after creation, with only the seller responding or buyer cancelling while status is `requested`.
+- The double-entry ledger supports KES and MCG accounting entries and service-role posting, but this audit did not identify an authoritative spendable buyer-wallet balance, a funding/deposit workflow, or a safeguarded cash account/provider.
+- The proposed exchange inventory reservation references `public.listings`, but the existing listing reservation calculation does not include `exchange_inventory_reservations`. A naive exchange sell-order RPC could therefore reserve the same produce already reserved by a buyer request (or another exchange order).
+- The proposed funds reservation table is not connected to a verified wallet, available-balance calculation, deposit confirmation, payment provider or regulated safeguarding arrangement. A row in that table must not be treated as money held.
+- The current exchange order model has fixed-point numeric fields, but commodity-specific quantity increments, unit semantics and price ticks are not yet established. Do not assume all produce uses the same unit/precision.
+
+### Phase 4 decision
+
+Do not add order-submit/cancel or match-commit RPCs yet. First resolve the shared inventory reservation model and the buyer-funds authority. This is a deliberate safety gate, not a pause in the project.
+
+Required next work:
+1. Define a single authoritative inventory availability/reservation function spanning listing requests and exchange sell orders, or migrate both workflows to one reservation ledger with a safe transition plan.
+2. Inspect listing schema and product catalog to establish commodity unit, grade, lot size, price tick and quantity precision.
+3. Define whether exchange buy orders are funded by prepayment through an authorised provider, a verified internal credit model, or are explicitly unfunded indications of interest. Do not label an unfunded order as a guaranteed executable buy.
+4. Specify reservation lifecycle for partial fills, cancellation, expiry, listing suspension, seller ownership change and dispute.
+5. Then implement submit/cancel RPCs with authenticated ownership, idempotency, row locks, optimistic versions and SQL concurrency tests.
+6. Only after these pass, implement atomic match-batch commit and connect the C++ matcher as a proposal generator.
+
+Verification: source migrations were inspected remotely. No new RPC or migration was written in this phase; no PostgreSQL instance was available or used, and no SQL tests were executed.
