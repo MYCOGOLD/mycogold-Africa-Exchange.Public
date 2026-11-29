@@ -16,19 +16,32 @@ bool has_non_whitespace(const std::string& value) {
   });
 }
 
+bool valid_identity(const std::string& value) {
+  return !value.empty() && value.size() <= 128 && has_non_whitespace(value);
+}
+
+bool canonical_book_code(const std::string& value) {
+  if (value.empty() || value.size() > 32) return false;
+  return std::all_of(value.begin(), value.end(), [](unsigned char character) {
+    return (character >= 'A' && character <= 'Z') ||
+        (character >= '0' && character <= '9') ||
+        character == '_' || character == '-';
+  });
+}
+
 void validate_order(const Order& order) {
-  if (!has_non_whitespace(order.order_id) ||
-      !has_non_whitespace(order.trader_id) ||
-      !has_non_whitespace(order.commodity_code) ||
-      !has_non_whitespace(order.grade_code) ||
-      !has_non_whitespace(order.market_code) ||
+  if (!valid_identity(order.order_id) ||
+      !valid_identity(order.trader_id) ||
+      !canonical_book_code(order.commodity_code) ||
+      !canonical_book_code(order.grade_code) ||
+      !canonical_book_code(order.market_code) ||
       order.limit_price_kes_cents_per_kg <= 0 ||
       order.quantity_grams <= 0 ||
       order.priority_sequence == 0 ||
       order.expires_at_epoch_ms <= 0 ||
       order.version == 0 ||
       (order.side != Side::buy && order.side != Side::sell)) {
-    throw std::invalid_argument("Order contains invalid identity, book, price, quantity, side or time fields");
+    throw std::invalid_argument("Order contains invalid identity, canonical book code, price, quantity, side or time fields");
   }
 }
 
@@ -86,11 +99,8 @@ MatchResult match_orders(
   for (const auto& order : active_orders) {
     if (order.expires_at_epoch_ms <= now_epoch_ms) continue;
     WorkingOrder working{&order, order.quantity_grams};
-    if (order.side == Side::buy) {
-      buys.push_back(working);
-    } else {
-      sells.push_back(working);
-    }
+    if (order.side == Side::buy) buys.push_back(working);
+    else sells.push_back(working);
   }
 
   std::sort(buys.begin(), buys.end(), [](const WorkingOrder& left, const WorkingOrder& right) {
@@ -109,65 +119,33 @@ MatchResult match_orders(
 
   std::size_t buy_index = 0;
   std::size_t sell_index = 0;
-
   while (buy_index < buys.size() && sell_index < sells.size()) {
     auto& buy = buys[buy_index];
     auto& sell = sells[sell_index];
-
-    if (buy.remaining_grams == 0) {
-      ++buy_index;
-      continue;
-    }
-    if (sell.remaining_grams == 0) {
-      ++sell_index;
-      continue;
-    }
-
-    if (buy.order->limit_price_kes_cents_per_kg <
-        sell.order->limit_price_kes_cents_per_kg) {
-      break;
-    }
+    if (buy.remaining_grams == 0) { ++buy_index; continue; }
+    if (sell.remaining_grams == 0) { ++sell_index; continue; }
+    if (buy.order->limit_price_kes_cents_per_kg < sell.order->limit_price_kes_cents_per_kg) break;
 
     if (buy.order->trader_id == sell.order->trader_id) {
-      const Order& newer = older_priority(*buy.order, *sell.order)
-          ? *sell.order
-          : *buy.order;
+      const Order& newer = older_priority(*buy.order, *sell.order) ? *sell.order : *buy.order;
       result.self_trade_prevented_order_ids.push_back(newer.order_id);
-      if (&newer == buy.order) {
-        buy.remaining_grams = 0;
-        ++buy_index;
-      } else {
-        sell.remaining_grams = 0;
-        ++sell_index;
-      }
+      if (&newer == buy.order) { buy.remaining_grams = 0; ++buy_index; }
+      else { sell.remaining_grams = 0; ++sell_index; }
       continue;
     }
 
-    const std::int64_t fill_quantity =
-        std::min(buy.remaining_grams, sell.remaining_grams);
-    const Order& maker = older_priority(*buy.order, *sell.order)
-        ? *buy.order
-        : *sell.order;
-
+    const std::int64_t fill_quantity = std::min(buy.remaining_grams, sell.remaining_grams);
+    const Order& maker = older_priority(*buy.order, *sell.order) ? *buy.order : *sell.order;
     result.fills.push_back({
-        buy.order->order_id,
-        sell.order->order_id,
-        buy.order->trader_id,
-        sell.order->trader_id,
-        buy.order->commodity_code,
-        buy.order->grade_code,
-        buy.order->market_code,
-        maker.limit_price_kes_cents_per_kg,
-        fill_quantity,
-        maker.priority_sequence,
-        buy.order->version,
-        sell.order->version
+        buy.order->order_id, sell.order->order_id,
+        buy.order->trader_id, sell.order->trader_id,
+        buy.order->commodity_code, buy.order->grade_code, buy.order->market_code,
+        maker.limit_price_kes_cents_per_kg, fill_quantity, maker.priority_sequence,
+        buy.order->version, sell.order->version
     });
-
     buy.remaining_grams -= fill_quantity;
     sell.remaining_grams -= fill_quantity;
   }
-
   return result;
 }
 
