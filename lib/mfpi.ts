@@ -66,13 +66,29 @@ function validCellCode(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value.trim());
 }
 
+/** Kahan summation reduces avoidable floating-point error in published aggregates. */
+function compensatedSum(values: number[]): number {
+  let sum = 0;
+  let compensation = 0;
+  for (const value of values) {
+    const adjusted = value - compensation;
+    const next = sum + adjusted;
+    compensation = (next - sum) - adjusted;
+    sum = next;
+  }
+  return sum;
+}
+
+/** Stable lexical ordering makes calculations independent of input row order. */
+function compareStableId(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /** Quantity-weighted mean price for one homogeneous commodity/grade/market cell. */
 export function weightedCellPriceKes(
   trades: VerifiedTradeForIndex[],
 ): { pricePerKgKes: number; quantityKg: number; tradeCount: number } | null {
   if (!Array.isArray(trades) || trades.length === 0) return null;
-  let weightedValue = 0;
-  let quantityKg = 0;
   const seen = new Set<string>();
   let expectedCell: string | null = null;
 
@@ -91,13 +107,15 @@ export function weightedCellPriceKes(
     if (seen.has(id)) return null;
     seen.add(id);
 
-    weightedValue += trade.pricePerKgKes * trade.quantityKg;
-    quantityKg += trade.quantityKg;
-    if (!Number.isFinite(weightedValue) || !Number.isFinite(quantityKg)) return null;
   }
 
-  if (quantityKg <= 0) return null;
-  return { pricePerKgKes: weightedValue / quantityKg, quantityKg, tradeCount: trades.length };
+  const orderedTrades = [...trades].sort((a, b) => compareStableId(a.tradeId.trim(), b.tradeId.trim()));
+  const weightedValue = compensatedSum(orderedTrades.map(trade => trade.pricePerKgKes * trade.quantityKg));
+  const quantityKg = compensatedSum(orderedTrades.map(trade => trade.quantityKg));
+  if (!Number.isFinite(weightedValue) || !Number.isFinite(quantityKg) || quantityKg <= 0) return null;
+  const pricePerKgKes = weightedValue / quantityKg;
+  if (!Number.isFinite(pricePerKgKes) || pricePerKgKes <= 0) return null;
+  return { pricePerKgKes, quantityKg, tradeCount: trades.length };
 }
 
 /**
@@ -158,7 +176,8 @@ export function calculateMfpi(
 
   const missingCells: string[] = [];
   const cells: CellIndexResult[] = [];
-  for (const [key, definition] of definitions) {
+  const orderedDefinitions = [...definitions.entries()].sort(([a], [b]) => compareStableId(a, b));
+  for (const [key, definition] of orderedDefinitions) {
     const group = grouped.get(key) ?? [];
     const aggregate = weightedCellPriceKes(group);
     if (!aggregate) {
@@ -187,7 +206,7 @@ export function calculateMfpi(
     };
   }
 
-  const weightedRelative = cells.reduce((sum, cell) => sum + cell.weight * cell.priceRelative, 0);
+  const weightedRelative = compensatedSum(cells.map(cell => cell.weight * cell.priceRelative));
   const value = 100 * weightedRelative;
   if (!Number.isFinite(weightedRelative) || !Number.isFinite(value) || value <= 0) {
     return { status: "INVALID_INPUT", reason: "Calculated index is not a finite positive number." };
@@ -201,7 +220,7 @@ export function calculateMfpi(
       methodology: "MFPI_LASPEYRES_RELATIVE_V1",
       cells,
       tradeCount: cells.reduce((sum, cell) => sum + cell.tradeCount, 0),
-      verifiedQuantityKg: cells.reduce((sum, cell) => sum + cell.verifiedQuantityKg, 0),
+      verifiedQuantityKg: compensatedSum(cells.map(cell => cell.verifiedQuantityKg)),
     },
   };
 }
