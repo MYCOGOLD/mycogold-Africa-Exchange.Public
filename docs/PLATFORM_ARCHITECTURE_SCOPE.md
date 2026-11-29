@@ -192,3 +192,5 @@ A domain is ready only when its source-of-truth records, authorization model, id
 The MFPI helper has been replaced with pure fixed-weight basket calculation primitives and unit tests. This is not a data-ingestion or publication pipeline: trade verification, sample thresholds, outlier/staleness policy, daily snapshot persistence and public API integration remain future work. Keep the UI index unpublished.
 
 The MCG modal now presents a non-cash reward programme rather than tokenomics and clarifies that no KES value, transferability or redemption is established. A source review of the existing `award_mcg` function identified missing explicit source-event idempotency and a read-then-write daily cap check without visible per-user/day serialization. Do not expand issuance until those risks are addressed against the live schema. No migration was applied and no live MCG or MFPI records were changed.
+ 
+
