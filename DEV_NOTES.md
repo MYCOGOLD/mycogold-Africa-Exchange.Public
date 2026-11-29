@@ -175,3 +175,11 @@ Next: run `npm run engine:test` from a complete local checkout. Then add a datab
 - Added regression tests for whitespace-only order identity, invalid side enum, zero matching timestamp, maximum positive int64 price/quantity, expiry exactly at match time, mixed grade books and mixed commodity books.
 - Test source commit: a719ed848ea1b4ab447f6479ec6ea4c31969cbc6.
 - These are authored tests only. The C++ build and CTest suite have not been executed in this remote repository session; compilation and runtime outcomes remain unverified.
+ 
+
+## 2026-11-29 engineering continuation
+
+- Added `supabase/audit_mfpi_mcg_live_schema.sql`, a catalog-only live audit that remains safe when optional MFPI/MCG relations are absent.
+- Corrected the MCG v2 event map with unique `(user_id, trade_id, reason)` enforcement in addition to unique source event keys.
+- Extended static production safety checks to require the per-user/trade/reason uniqueness constraint.
+- No SQL migration was applied, no live data was accessed or modified, and no test suite was executed in this session.
