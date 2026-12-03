@@ -158,7 +158,7 @@ export class SimulatedAnnealingBackend implements OptimizationBackend {
       }
 
       if (delta <= 0 || random() < Math.exp(-delta / temperature)) {
-        current[index] = 1 - current[index]
+        current[index] = current[index] === 0 ? 1 : 0
         currentEnergy = candidateEnergy
         if (currentEnergy < bestEnergy) {
           const exactEnergy = energy(problem, current)
