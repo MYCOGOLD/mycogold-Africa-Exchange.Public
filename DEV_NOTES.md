@@ -232,3 +232,89 @@ This is a source-level correction only. The test cases are committed but have no
 - Added native regression cases for delimiter injection, lowercase codes and oversized direct-call identities.
 - No matching priority, fill, expiry or self-trade behaviour was changed. The Go gateway still supplies match proposals only; no persistence or settlement was added.
 - Verification: source files were fetched and reviewed before edits. CMake/CTest, Go tests, cgo build and static safety checks remain NOT RUN in this session.
+
+
+## 2026-12-03 — infrastructure hardening branch
+
+- Created `codex/exchange-infrastructure-hardening-2026-12-03` from
+  `codex/production-hardening-2026-11-25`; protected `main` was not modified.
+- Opened draft stacked PR #8 against the existing hardening branch.
+- Fixed the anonymous market listing type mismatch by explicitly setting
+  `seller_id: null` for anonymous listing results. The query remains against
+  the existing `public.listings` table; it does not depend on the
+  `public_listings` view because that view is part of a migration not yet
+  applied to the connected production database.
+- Fixed the QUBO simulated-annealing bit flip to preserve the `0 | 1` domain
+  and added a regression assertion that every returned variable is binary.
+- Standardized Node.js 24 in `package.json`, the lockfile, `.nvmrc`, Docker
+  build/runtime images, GitHub Actions and both Vercel project settings.
+- Enabled the existing Application CI verification workflow on pull requests
+  to `main` and the prior hardening branch. GitHub created run #280, but its
+  runner ID was 0 and no steps were assigned; the run failed before executing
+  tests. Treat this as hosted-runner/allowance unavailable, not a code-test
+  result.
+- Both Vercel preview projects built the new branch successfully. Their logs
+  show TypeScript completed, 13 static pages generated, and deployment
+  completed. These previews are not production releases.
+- A standalone TypeScript 5.8 compile and deterministic Node test harness for
+  the QUBO implementation passed, including deterministic output, binary
+  variable values, expected energy and invalid-iteration rejection.
+- Full repository `npm test`, C++/CTest, Go tests, Docker build and the full
+  local CI script remain NOT RUN in this session. The execution container has
+  Node 22 rather than the newly required Node 24 and cannot reach GitHub/npm
+  registries; the Vercel build independently verifies the Next.js production
+  compilation and typecheck.
+- No Supabase migration was applied, no production deployment was promoted,
+  and no payment or settlement path was enabled.
+- The connected production database migration history still requires
+  reconciliation from `20261109072740` through the later repository
+  migrations. Use the runbook at
+  `docs/operations/production-hardening.md`; obtain explicit approval for
+  the exact migration plan before any production apply.
+
+
+## 2026-12-03 — read-only Supabase migration reconciliation
+
+- Queried the connected PostgreSQL 17.6 catalog without modifying data or schema.
+- Recorded migration history still ends at `20261109072740`, but
+  `public.product_catalog` and `public.mcg_tokenomics` already exist. The
+  tokenomics view already has `security_invoker=on`. Treat this as schema
+  drift/manual DDL until each object is compared with its migration source;
+  do not replay migrations solely because the history row is absent.
+- Found a concrete blocker in `20261112000000_add_mushroom_product_catalog.sql`:
+  the live product_catalog table has no `created_by` column, but the migration
+  grants INSERT on that column and creates an owner policy using it. The
+  `CREATE TABLE IF NOT EXISTS` statement will not add the missing column.
+- Found a second blocker in `20261112001000_expand_product_catalog_categories.sql`:
+  two live catalog rows use category `Potato`, while the proposed check
+  constraint admits `Potatoes` but not `Potato`. Applying the constraint
+  as written would fail unless the canonical category/data contract is
+  reconciled first.
+- Confirmed `public_listings`, the double-entry ledger tables, the new
+  Exchange order-book tables and transactional outbox are absent; listing
+  latitude/longitude columns are absent.
+- Confirmed the existing privileged functions
+  `compute_mfpi_daily`, `award_mcg` and `verify_trade_and_reward` have no
+  pinned function search_path. The November 17 migration is intended to fix
+  this and change staff authorization to trusted Auth app_metadata. The live
+  `admins` table has RLS enabled but no policies; verify the staff identity
+  transition before rollout.
+- The November 29 MCG reward migration preflight's required relations/columns,
+  digest function and unique balance index currently appear present. This is
+  not permission to apply it and does not replace concurrency/logic tests.
+- Added `supabase/audit_production_reconciliation.sql`, a SELECT-only audit
+  script, and expanded the production-hardening runbook with these blockers.
+- No production migration was applied. The exact migration sequence remains
+  blocked on schema reconciliation, staging rehearsal, backup/restore
+  verification, advisor review and explicit approval.
+
+
+## 2026-12-03 — local CI runtime gate
+
+- Updated `scripts/ci-local.sh` to fail fast unless Node.js major version is
+  exactly 24, matching `.nvmrc`, `package.json`, Docker and Vercel.
+- Previously the script printed the installed Node version but continued even
+  when it was outside the supported runtime. This could produce misleading
+  local verification under Node 22.
+- This is a source change only. The shell script has not been executed in this
+  remote session; GitHub Actions remains blocked before runner allocation.

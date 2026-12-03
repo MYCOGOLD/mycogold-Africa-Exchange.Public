@@ -14,6 +14,7 @@ test("classical annealing finds a low-energy binary assignment deterministically
   const a = solveQubo(problem, { iterations: 30_000, seed: 17 });
   const b = solveQubo(problem, { iterations: 30_000, seed: 17 });
   assert.deepEqual(a, b);
+  assert.ok(a.variables.every((bit) => bit === 0 || bit === 1));
   assert.ok(a.energy <= -2);
   assert.equal(a.backend, "classical-simulated-annealing");
   assert.equal(a.optimalityGuaranteed, false);
