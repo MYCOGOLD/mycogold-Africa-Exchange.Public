@@ -232,3 +232,42 @@ This is a source-level correction only. The test cases are committed but have no
 - Added native regression cases for delimiter injection, lowercase codes and oversized direct-call identities.
 - No matching priority, fill, expiry or self-trade behaviour was changed. The Go gateway still supplies match proposals only; no persistence or settlement was added.
 - Verification: source files were fetched and reviewed before edits. CMake/CTest, Go tests, cgo build and static safety checks remain NOT RUN in this session.
+
+
+## 2026-12-03 — infrastructure hardening branch
+
+- Created `codex/exchange-infrastructure-hardening-2026-12-03` from
+  `codex/production-hardening-2026-11-25`; protected `main` was not modified.
+- Opened draft stacked PR #8 against the existing hardening branch.
+- Fixed the anonymous market listing type mismatch by explicitly setting
+  `seller_id: null` for anonymous listing results. The query remains against
+  the existing `public.listings` table; it does not depend on the
+  `public_listings` view because that view is part of a migration not yet
+  applied to the connected production database.
+- Fixed the QUBO simulated-annealing bit flip to preserve the `0 | 1` domain
+  and added a regression assertion that every returned variable is binary.
+- Standardized Node.js 24 in `package.json`, the lockfile, `.nvmrc`, Docker
+  build/runtime images, GitHub Actions and both Vercel project settings.
+- Enabled the existing Application CI verification workflow on pull requests
+  to `main` and the prior hardening branch. GitHub created run #280, but its
+  runner ID was 0 and no steps were assigned; the run failed before executing
+  tests. Treat this as hosted-runner/allowance unavailable, not a code-test
+  result.
+- Both Vercel preview projects built the new branch successfully. Their logs
+  show TypeScript completed, 13 static pages generated, and deployment
+  completed. These previews are not production releases.
+- A standalone TypeScript 5.8 compile and deterministic Node test harness for
+  the QUBO implementation passed, including deterministic output, binary
+  variable values, expected energy and invalid-iteration rejection.
+- Full repository `npm test`, C++/CTest, Go tests, Docker build and the full
+  local CI script remain NOT RUN in this session. The execution container has
+  Node 22 rather than the newly required Node 24 and cannot reach GitHub/npm
+  registries; the Vercel build independently verifies the Next.js production
+  compilation and typecheck.
+- No Supabase migration was applied, no production deployment was promoted,
+  and no payment or settlement path was enabled.
+- The connected production database migration history still requires
+  reconciliation from `20261109072740` through the later repository
+  migrations. Use the runbook at
+  `docs/operations/production-hardening.md`; obtain explicit approval for
+  the exact migration plan before any production apply.
