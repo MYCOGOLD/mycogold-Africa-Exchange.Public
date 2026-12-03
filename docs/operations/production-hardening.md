@@ -97,3 +97,55 @@ support as a transport/provider capability to verify at each network hop.
 Do not claim end-to-end post-quantum protection based solely on an edge TLS
 setting. Keep application signing and key-management changes behind a separate
 review and interoperability test plan.
+
+
+## Live schema reconciliation findings — 2026-12-03
+
+Read-only catalog queries were run against the connected Supabase project. No
+schema or data was changed.
+
+- PostgreSQL reports version 17.6 and the latest recorded migration remains
+  `20261109072740`.
+- The database already contains `public.product_catalog` and
+  `public.mcg_tokenomics`, even though their repository migrations are not
+  recorded as applied. The tokenomics view already has
+  `security_invoker=on`. This proves migration-history/schema drift; the
+  repository migration list must not be blindly replayed.
+- The live `product_catalog` table has no `created_by` column and currently
+  has only its primary-key and category/variety unique constraints. The
+  November 12 initial migration uses `CREATE TABLE IF NOT EXISTS`, then
+  grants INSERT on `created_by` and creates an ownership policy referencing
+  `created_by`. Because the table already exists without that column, this
+  migration is expected to fail at the grant/policy stage unless a reviewed
+  reconciliation step first adds the missing column.
+- The live catalog contains two rows with category `Potato`. The November 12
+  category expansion constraint allows `Potatoes`, not `Potato`; applying
+  that constraint as written would fail while those rows remain. Decide the
+  canonical category and reconcile data/application contracts in staging
+  before preparing a repair migration. Do not rewrite production catalog
+  values automatically.
+- `public.public_listings`, the new double-entry ledger tables, and the new
+  Exchange execution/outbox tables are absent. The listing GPS columns are
+  also absent.
+- The three existing privileged functions
+  `compute_mfpi_daily`, `award_mcg`, and `verify_trade_and_reward` have
+  no pinned `search_path` configuration. The November 17 hardening migration
+  sets an empty search path and tightens execution grants; rehearse it and
+  verify application compatibility before applying.
+- The `admins` table has RLS enabled but no policies. Existing staff listing
+  policies reference this table, while the pending November 17 migration
+  changes staff authorization to trusted Auth `app_metadata`. Existing staff
+  identities/claims and the transition must be tested before rollout.
+- All 25 public base tables observed had RLS enabled. This does not prove the
+  policies are correct; the Supabase advisors still report policy/performance
+  findings.
+- The November 29 MCG reward migration's catalog preconditions currently
+  appear satisfied: the required `verified_trades`, `mcg_ledger`, and
+  `mcg_balances` columns exist, the `extensions.digest(bytea,text)`
+  function exists, and `mcg_balances.user_id` has a valid single-column
+  unique index. This is only a preflight observation, not authorization to
+  apply or proof that the reward logic is safe under production concurrency.
+
+A repeatable read-only query set is committed at
+`supabase/audit_production_reconciliation.sql`. Run it against staging and
+the intended production project before finalizing any migration sequence.
