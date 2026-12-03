@@ -1,9 +1,12 @@
 name: Application CI
 
-# Cloud verification is intentionally opt-in while the repository is on a
-# constrained Actions allowance. Local verification lives in scripts/ci-local.sh.
-# Version tags are the explicit release gate; do not trigger on every PR/push.
+# Run the verification suite for reviewable PRs and explicit manual/tagged checks.
+# Keep production deployment separate from this verification workflow.
 on:
+  pull_request:
+    branches:
+      - main
+      - codex/production-hardening-2026-11-25
   workflow_dispatch:
   push:
     tags:
