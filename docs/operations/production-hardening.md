@@ -149,3 +149,25 @@ schema or data was changed.
 A repeatable read-only query set is committed at
 `supabase/audit_production_reconciliation.sql`. Run it against staging and
 the intended production project before finalizing any migration sequence.
+
+
+## Pending migration disposition
+
+The following is a review queue, not an execution schedule. All entries remain
+unapplied until the exact sequence is rehearsed and approved.
+
+| Migration | Live observation | Required disposition |
+|---|---|---|
+| `20261112000000_add_mushroom_product_catalog.sql` | `product_catalog` already exists but lacks `created_by` | BLOCKED. Prepare a reconciliation migration that adds the required column and verifies ownership semantics before grants/policies. |
+| `20261112001000_expand_product_catalog_categories.sql` | Two rows use `Potato`; proposed constraint only allows `Potatoes` | BLOCKED. Decide canonical category and reconcile application/data contracts in staging before adding the constraint. |
+| `20261113000000_add_listing_gps_and_camera_storage.sql` | Listing coordinate columns are absent | Rehearse the additive column, coordinate constraint, storage policies and photo validation against staging. |
+| `20261113130000_update_mcg_tokenomics_supply.sql` | Tokenomics view already exists with `security_invoker=on` | Compare live view definition and grants with the migration before recording or replaying anything. |
+| `20261117063816_harden_public_access_and_function_search_paths.sql` | Public listings view absent; three definer functions have no pinned search path; staff policy uses `admins` | Rehearse column grants, view access, function ACLs and the migration from admins-table checks to trusted `app_metadata` roles. |
+| `20261117070000_create_double_entry_ledger.sql` | Ledger tables absent | Rehearse from a clean staging schema; verify per-asset balancing, immutable rows, reversals, idempotency and service-role-only grants. |
+| `20261118110548_restrict_client_storage_writes.sql` | Repeats storage-write revocation already present in the November 17 migration | Verify exact idempotency and upload route behavior after the earlier storage migration. |
+| `20261129090000_create_exchange_execution_schema.sql` | Exchange tables and outbox absent | Keep books disabled. This migration does not implement submit/cancel/execute RPCs, shared inventory reservation or funded buyer orders. Do not enable trading. |
+| `20261129120000_harden_mcg_reward_issuance.sql` | Declared schema/extension/unique-index preconditions appear present | Preflight is not a test. Rehearse concurrent retries, daily-cap serialization, hash-chain consistency, rollback and legacy ledger compatibility. |
+
+The schema history should be reconciled with the actual object definitions,
+not repaired by inserting rows into `supabase_migrations.schema_migrations`
+without proof that each migration's complete effects are already present.
