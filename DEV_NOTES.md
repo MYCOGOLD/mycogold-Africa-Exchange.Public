@@ -307,3 +307,14 @@ This is a source-level correction only. The test cases are committed but have no
 - No production migration was applied. The exact migration sequence remains
   blocked on schema reconciliation, staging rehearsal, backup/restore
   verification, advisor review and explicit approval.
+
+
+## 2026-12-03 — local CI runtime gate
+
+- Updated `scripts/ci-local.sh` to fail fast unless Node.js major version is
+  exactly 24, matching `.nvmrc`, `package.json`, Docker and Vercel.
+- Previously the script printed the installed Node version but continued even
+  when it was outside the supported runtime. This could produce misleading
+  local verification under Node 22.
+- This is a source change only. The shell script has not been executed in this
+  remote session; GitHub Actions remains blocked before runner allocation.
