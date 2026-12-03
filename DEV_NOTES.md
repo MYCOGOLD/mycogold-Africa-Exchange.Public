@@ -271,3 +271,39 @@ This is a source-level correction only. The test cases are committed but have no
   migrations. Use the runbook at
   `docs/operations/production-hardening.md`; obtain explicit approval for
   the exact migration plan before any production apply.
+
+
+## 2026-12-03 — read-only Supabase migration reconciliation
+
+- Queried the connected PostgreSQL 17.6 catalog without modifying data or schema.
+- Recorded migration history still ends at `20261109072740`, but
+  `public.product_catalog` and `public.mcg_tokenomics` already exist. The
+  tokenomics view already has `security_invoker=on`. Treat this as schema
+  drift/manual DDL until each object is compared with its migration source;
+  do not replay migrations solely because the history row is absent.
+- Found a concrete blocker in `20261112000000_add_mushroom_product_catalog.sql`:
+  the live product_catalog table has no `created_by` column, but the migration
+  grants INSERT on that column and creates an owner policy using it. The
+  `CREATE TABLE IF NOT EXISTS` statement will not add the missing column.
+- Found a second blocker in `20261112001000_expand_product_catalog_categories.sql`:
+  two live catalog rows use category `Potato`, while the proposed check
+  constraint admits `Potatoes` but not `Potato`. Applying the constraint
+  as written would fail unless the canonical category/data contract is
+  reconciled first.
+- Confirmed `public_listings`, the double-entry ledger tables, the new
+  Exchange order-book tables and transactional outbox are absent; listing
+  latitude/longitude columns are absent.
+- Confirmed the existing privileged functions
+  `compute_mfpi_daily`, `award_mcg` and `verify_trade_and_reward` have no
+  pinned function search_path. The November 17 migration is intended to fix
+  this and change staff authorization to trusted Auth app_metadata. The live
+  `admins` table has RLS enabled but no policies; verify the staff identity
+  transition before rollout.
+- The November 29 MCG reward migration preflight's required relations/columns,
+  digest function and unique balance index currently appear present. This is
+  not permission to apply it and does not replace concurrency/logic tests.
+- Added `supabase/audit_production_reconciliation.sql`, a SELECT-only audit
+  script, and expanded the production-hardening runbook with these blockers.
+- No production migration was applied. The exact migration sequence remains
+  blocked on schema reconciliation, staging rehearsal, backup/restore
+  verification, advisor review and explicit approval.
