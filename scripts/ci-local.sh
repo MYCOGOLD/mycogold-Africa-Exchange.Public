@@ -16,6 +16,8 @@ has go || fail "Go 1.23+ is required for the native matching gateway."
 has c++ || has g++ || has clang++ || fail "A C++20 compiler is required."
 
 node --version
+NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
+[[ "$NODE_MAJOR" == "24" ]] || fail "Node.js 24.x is required by .nvmrc, package.json and Docker; found $(node --version)."
 npm --version
 cmake --version | head -n 1
 go version
