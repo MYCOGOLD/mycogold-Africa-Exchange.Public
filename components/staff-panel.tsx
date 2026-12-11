@@ -5,6 +5,7 @@ import { createClient } from '../lib/supabase'
 
 type ListingRow = {
   id: string
+  seller_id?: string
   product?: string | null
   category?: string | null
   location?: string | null
@@ -169,19 +170,21 @@ export function StaffPanel() {
           <span className="muted text-xs">{pendingListings.length} pending · {data.listings.length} loaded</span>
         </div>
         <div className="space-y-2">
-          {pendingListings.length === 0 ? <p className="muted rounded-xl bg-white/[.03] p-4 text-sm">No listings awaiting review.</p> : pendingListings.map(row =>
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/[.03] p-3" key={row.id}>
+          {pendingListings.length === 0 ? <p className="muted rounded-xl bg-white/[.03] p-4 text-sm">No listings awaiting review.</p> : pendingListings.map(row => {
+            const sellerVerified = data.sellers.some(seller => seller.seller_id === row.seller_id && seller.verification.status === 'verified')
+            return <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/[.03] p-3" key={row.id}>
               <div className="min-w-0 text-sm">
                 <p className="font-semibold">{row.product || row.category || 'Produce'}</p>
                 <p className="muted text-xs">{row.location || 'Kenya'} · {row.price ?? '—'} KES · {row.quantity ?? '—'} kg</p>
                 <p className="muted text-xs">Seller: {row.seller_profile_name || 'Unknown'} · <span className="gold">{row.seller_phone || 'No phone on file'}</span></p>
+                <p className="mt-1 text-xs">Seller verification: <span className={sellerVerified ? 'text-[#68ff91]' : 'text-[#ffcc61]'}>{sellerVerified ? 'Verified' : 'Not verified — verify seller first'}</span></p>
               </div>
               {data.permissions.canModerateListings && <div className="flex gap-2">
-                <button className="min-h-10 rounded-lg bg-[#68ff91]/10 px-3 text-xs text-[#68ff91]" disabled={!!busy} onClick={() => moderateListing(row, 'active')}>Approve</button>
+                <button className="min-h-10 rounded-lg bg-[#68ff91]/10 px-3 text-xs text-[#68ff91]" disabled={!!busy || !sellerVerified} onClick={() => moderateListing(row, 'active')}>Approve</button>
                 <button className="min-h-10 rounded-lg bg-[#ff6262]/10 px-3 text-xs text-[#ff7777]" disabled={!!busy} onClick={() => moderateListing(row, 'inactive')}>Reject</button>
               </div>}
             </div>
-          )}
+          })}
         </div>
       </section>
 
