@@ -2,19 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import { Coins } from 'lucide-react'
-import { createClient } from '../lib/supabase'
+import { createClient } from '../lib/supabase'\nimport { parseMfpiSnapshot } from '../lib/mfpi'
 
-type MfpiStatus = 'UNPUBLISHED' | 'PUBLISHED' | 'STALE'
-type MfpiRow = { trade_date: string; mfpi_value: number | null; status: MfpiStatus; total_verified_trades: number }
 type MfpiState = { kind: 'loading' } | { kind: 'unavailable' } | { kind: 'ready'; row: MfpiRow | null }
 
 // Only consume the global aggregate written by the trusted database calculator.
 const GLOBAL_MFPI_CATEGORY = 'ALL'
 const MINIMUM_PUBLICATION_TRADES = 5
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function nairobiTradeDate(now: Date): string {
   return new Intl.DateTimeFormat('en-CA', {
@@ -23,25 +17,6 @@ function nairobiTradeDate(now: Date): string {
     month: '2-digit',
     day: '2-digit',
   }).format(now)
-}
-
-function parseMfpiRow(data: unknown): MfpiRow | null {
-  if (!Array.isArray(data) || data.length === 0) return null
-  const item: unknown = data[0]
-  if (!isRecord(item)) return null
-
-  const { trade_date, mfpi_value, status, total_verified_trades } = item
-  if (typeof trade_date !== 'string') return null
-  if (status !== 'UNPUBLISHED' && status !== 'PUBLISHED' && status !== 'STALE') return null
-  if (typeof total_verified_trades !== 'number' || !Number.isInteger(total_verified_trades) || total_verified_trades < 0) return null
-
-  const index = mfpi_value === null || mfpi_value === undefined ? null : Number(mfpi_value)
-  if (index !== null && !Number.isFinite(index)) return null
-  if (status === 'PUBLISHED' && (index === null || total_verified_trades < MINIMUM_PUBLICATION_TRADES)) return null
-  if (status === 'UNPUBLISHED' && total_verified_trades === 0 && index !== null) return null
-
-  // Null is a valid index value only while the record is explicitly unpublished.
-  return { trade_date, mfpi_value: index, status, total_verified_trades }
 }
 
 export function MarketEconomicsBar() {
@@ -74,7 +49,7 @@ export function MarketEconomicsBar() {
           if (mfpiResult.error) throw mfpiResult.error
           if (!active || requestId !== latestRequest) return
           // An empty successful query is a resolved "no daily snapshot" state, not a spinner.
-          setMfpi({ kind: 'ready', row: parseMfpiRow(mfpiResult.data) })
+          setMfpi({ kind: 'ready', row: parseMfpiSnapshot(mfpiResult.data) })
         } catch {
           if (active && requestId === latestRequest) setMfpi({ kind: 'unavailable' })
         }
