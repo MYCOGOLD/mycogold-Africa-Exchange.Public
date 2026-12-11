@@ -18,7 +18,9 @@ export function ProfileLoggedIn({ userId, isStaff, onSignOut }: { userId: string
   const [mcgBalance, setMcgBalance] = useState(0)
   const [tab, setTab] = useState<ProfileTab>('My Listings')
   const [tabReady, setTabReady] = useState(false)
-  const [accountRole, setAccountRole] = useState('Trader')
+  const [accountRole, setAccountRole] = useState('trader')
+  const [county, setCounty] = useState('')
+  const [profileSaving, setProfileSaving] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [tokenomicsOpen, setTokenomicsOpen] = useState(false)
   const [message, setMessage] = useState('Loading profile…')
@@ -40,9 +42,9 @@ export function ProfileLoggedIn({ userId, isStaff, onSignOut }: { userId: string
       try {
         const supabase = createClient()
         const { data: { user: authUser } } = await supabase.auth.getUser()
-        if (active) setAccountRole(String(authUser?.user_metadata?.account_role || authUser?.user_metadata?.role || 'Trader'))
+        if (active) setAccountRole(String(authUser?.user_metadata?.account_role || authUser?.user_metadata?.role || 'trader').toLowerCase())
         let { data: row } = await supabase.from('profiles')
-          .select('id,phone,name,balance,created_at')
+          .select('id,phone,name,balance,created_at,county,account_type')
           .eq('id', userId)
           .maybeSingle()
 
@@ -58,7 +60,7 @@ export function ProfileLoggedIn({ userId, isStaff, onSignOut }: { userId: string
           }
           const phoneValue = String(pending.phone || user?.user_metadata?.phone || user?.email?.split('@')[0] || '')
           const nameValue = String(pending.name || user?.user_metadata?.name || user?.user_metadata?.full_name || 'Trader')
-          const rebuilt = { id: userId, phone: phoneValue.startsWith('254') ? `+${phoneValue}` : phoneValue, name: nameValue }
+          const rebuilt = { id: userId, phone: phoneValue.startsWith('254') ? `+${phoneValue}` : phoneValue, name: nameValue, county: String(pending.county || user?.user_metadata?.county || ''), account_type: String(pending.account_type || user?.user_metadata?.account_role || 'trader').toLowerCase() }
           const { error: profileError } = await supabase.from('profiles').upsert(rebuilt)
           if (profileError) throw profileError
           row = { ...rebuilt, balance: 0, created_at: undefined }
@@ -66,6 +68,8 @@ export function ProfileLoggedIn({ userId, isStaff, onSignOut }: { userId: string
         }
         if (!active) return
         setProfile(row as Profile)
+        setAccountRole(String((row as Profile).account_type || 'trader').toLowerCase())
+        setCounty(String((row as Profile).county || ''))
 
         const [listingResult, tradeResult, balanceResult] = await Promise.all([
           supabase.from('listings').select('*').eq('seller_id', userId).order('created_at', { ascending: false }),
@@ -84,6 +88,26 @@ export function ProfileLoggedIn({ userId, isStaff, onSignOut }: { userId: string
     void loadProfile()
     return () => { active = false }
   }, [userId])
+
+  async function saveProfileDetails() {
+    setProfileSaving(true)
+    setMessage('')
+    try {
+      const supabase = createClient()
+      const { data, error } = await supabase.from('profiles')
+        .update({ account_type: accountRole, county: county.trim() || null })
+        .eq('id', userId)
+        .select('id,phone,name,balance,created_at,county,account_type')
+        .single()
+      if (error) throw error
+      setProfile(data as Profile)
+      setMessage('Profile details saved. Staff permissions are managed separately.')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not save profile details.')
+    } finally {
+      setProfileSaving(false)
+    }
+  }
 
   async function sendPasswordReset() {
     const supabase = createClient()
@@ -149,6 +173,16 @@ export function ProfileLoggedIn({ userId, isStaff, onSignOut }: { userId: string
         {tab === 'My Orders' ? <OrdersPanel userId={userId}/> : tab === 'Settings' ? (
           <div className="space-y-4 p-4">
             <div className="flex items-center justify-between"><span>Account</span><span className="muted">{maskPhone(profile.phone)}</span></div>
+            <label className="block text-sm">Account type
+              <select className="field mt-2 min-h-11 w-full" value={accountRole} onChange={event => setAccountRole(event.target.value)}>
+                {['farmer','buyer','seller','trader','transporter'].map(item => <option key={item} value={item}>{item[0].toUpperCase()+item.slice(1)}</option>)}
+              </select>
+            </label>
+            <label className="block text-sm">County
+              <input className="field mt-2 min-h-11 w-full" value={county} onChange={event => setCounty(event.target.value)} maxLength={80} placeholder="Your county"/>
+            </label>
+            <button className="gold-btn min-h-11 w-full" disabled={profileSaving} onClick={saveProfileDetails}>{profileSaving ? 'Saving…' : 'Save profile details'}</button>
+            <p className="muted text-xs">Account type and county are editable profile details. They do not grant admin or staff permissions.</p>
             <div className="flex items-center justify-between gap-3"><span>Password</span><button className="ghost-btn flex items-center gap-2 text-sm" onClick={async () => { setShowPassword(!showPassword); await sendPasswordReset() }}>{showPassword ? <EyeOff size={15}/> : <Eye size={15}/>} Reset password</button></div>
           </div>
         ) : (

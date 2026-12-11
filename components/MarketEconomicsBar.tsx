@@ -3,34 +3,21 @@
 import { useEffect, useState } from 'react'
 import { Coins } from 'lucide-react'
 import { createClient } from '../lib/supabase'
+import { parseMfpiSnapshot, type MfpiSnapshot } from '../lib/mfpi'
 
-type MfpiStatus = 'UNPUBLISHED' | 'PUBLISHED' | 'STALE'
-type MfpiRow = { trade_date: string; mfpi_value: number; status: MfpiStatus; total_verified_trades: number }
-type MfpiState = { kind: 'loading' } | { kind: 'unavailable' } | { kind: 'ready'; row: MfpiRow | null }
+type MfpiState = { kind: 'loading' } | { kind: 'unavailable' } | { kind: 'ready'; row: MfpiSnapshot | null }
 
-// Only consume an explicitly published global index row. The current database calculator emits
-// per-category weighted prices; do not present those as a global MFPI or as an index.
+// Only consume the global aggregate written by the trusted database calculator.
 const GLOBAL_MFPI_CATEGORY = 'ALL'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
+const MINIMUM_PUBLICATION_TRADES = 5
 
 function nairobiTradeDate(now: Date): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
-}
-
-function parseMfpiRow(data: unknown): MfpiRow | null {
-  if (!Array.isArray(data) || data.length === 0) return null
-  const item: unknown = data[0]
-  if (!isRecord(item)) return null
-  const { trade_date, mfpi_value, status, total_verified_trades } = item
-  if (typeof trade_date !== 'string') return null
-  if (status !== 'UNPUBLISHED' && status !== 'PUBLISHED' && status !== 'STALE') return null
-  if (typeof total_verified_trades !== 'number') return null
-  const index = Number(mfpi_value)
-  if (mfpi_value === null || mfpi_value === undefined || !Number.isFinite(index)) return null
-  return { trade_date, mfpi_value: index, status, total_verified_trades }
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Nairobi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
 }
 
 export function MarketEconomicsBar() {
@@ -40,44 +27,70 @@ export function MarketEconomicsBar() {
 
   useEffect(() => {
     let active = true
+    let latestRequest = 0
     let cleanup: () => void = () => {}
 
     try {
       const supabase = createClient()
 
       async function refresh(sessionUserId?: string | null) {
+        const requestId = ++latestRequest
         const tradeDate = nairobiTradeDate(new Date())
-        const [userIdResult, mfpiResult] = await Promise.all([
-          sessionUserId === undefined ? supabase.auth.getUser().then(({ data }) => data.user?.id || null) : Promise.resolve(sessionUserId),
-          supabase.from('mfpi_daily')
+
+        // MFPI must resolve independently from optional account/balance requests.
+        try {
+          const mfpiResult = await supabase
+            .from('mfpi_daily')
             .select('trade_date,mfpi_value,status,total_verified_trades')
             .eq('category', GLOBAL_MFPI_CATEGORY)
             .eq('trade_date', tradeDate)
             .order('computed_at', { ascending: false })
-            .limit(1),
-        ])
-        if (!active) return
+            .limit(1)
 
-        setUserId(userIdResult)
-        setMfpi(mfpiResult.error ? { kind: 'unavailable' } : { kind: 'ready', row: parseMfpiRow(mfpiResult.data) })
-        if (!userIdResult) {
-          setBalance(null)
-          return
+          if (mfpiResult.error) throw mfpiResult.error
+          if (!active || requestId !== latestRequest) return
+          // An empty successful query is a resolved "no daily snapshot" state, not a spinner.
+          setMfpi({ kind: 'ready', row: parseMfpiSnapshot(mfpiResult.data) })
+        } catch {
+          if (active && requestId === latestRequest) setMfpi({ kind: 'unavailable' })
         }
 
-        const { data: balanceData, error: balanceError } = await supabase
-          .from('mcg_balances')
-          .select('balance')
-          .eq('user_id', userIdResult)
-          .maybeSingle()
-        if (active) setBalance(balanceError ? null : Number(balanceData?.balance ?? 0))
+        try {
+          const resolvedUserId = sessionUserId === undefined
+            ? (await supabase.auth.getUser()).data.user?.id || null
+            : sessionUserId
+
+          if (!active || requestId !== latestRequest) return
+          setUserId(resolvedUserId)
+
+          if (!resolvedUserId) {
+            setBalance(null)
+            return
+          }
+
+          const { data, error } = await supabase
+            .from('mcg_balances')
+            .select('balance')
+            .eq('user_id', resolvedUserId)
+            .maybeSingle()
+
+          if (active && requestId === latestRequest) setBalance(error ? null : Number(data?.balance ?? 0))
+        } catch {
+          if (active && requestId === latestRequest) {
+            setUserId(null)
+            setBalance(null)
+          }
+        }
       }
 
       void refresh()
-      const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => { void refresh(session?.user.id || null) })
+      const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+        void refresh(session?.user.id || null)
+      })
       const handleRefresh = () => { void refresh() }
       window.addEventListener('focus', handleRefresh)
       window.addEventListener('mcg:updated', handleRefresh)
+
       cleanup = () => {
         authListener.subscription.unsubscribe()
         window.removeEventListener('focus', handleRefresh)
@@ -89,19 +102,22 @@ export function MarketEconomicsBar() {
 
     return () => {
       active = false
+      latestRequest += 1
       cleanup()
     }
   }, [])
 
   const row = mfpi.kind === 'ready' ? mfpi.row : null
   const statusText =
-    mfpi.kind === 'loading' ? 'MFPI - loading'
-    : mfpi.kind === 'unavailable' ? 'MFPI - UNAVAILABLE (could not load the index)'
-    : row && row.status === 'PUBLISHED'
-      ? `MFPI - PUBLISHED · index ${row.mfpi_value.toLocaleString(undefined, { maximumFractionDigits: 5 })} · based on ${row.total_verified_trades} verified trades`
-      : row && row.status === 'STALE' ? 'MFPI - STALE · waiting for new verified trades'
-      : row && row.status === 'UNPUBLISHED' ? 'MFPI - UNPUBLISHED'
-      : 'MFPI - GLOBAL INDEX UNAVAILABLE'
+    mfpi.kind === 'loading' ? 'MFPI · CONNECTING'
+    : mfpi.kind === 'unavailable' ? 'MFPI · DATA SOURCE UNAVAILABLE'
+    : !row ? 'MFPI · UNPUBLISHED · No daily snapshot yet'
+    : row.status === 'PUBLISHED' && row.mfpi_value !== null
+      ? `MFPI · ${row.mfpi_value.toLocaleString(undefined, { maximumFractionDigits: 5 })} · ${row.total_verified_trades} verified trades`
+      : row.status === 'STALE' ? 'MFPI · STALE · Awaiting a fresh verified-trade calculation'
+      : row.total_verified_trades === 0
+        ? 'MFPI · UNPUBLISHED · No verified trades recorded today'
+        : `MFPI · UNPUBLISHED · ${row.total_verified_trades}/${MINIMUM_PUBLICATION_TRADES} verified trades (minimum ${MINIMUM_PUBLICATION_TRADES})`
 
   return (
     <section className="border-b border-white/10 bg-black/90" aria-label="Verified market index and MCG balance">
@@ -115,4 +131,3 @@ export function MarketEconomicsBar() {
     </section>
   )
 }
-

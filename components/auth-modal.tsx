@@ -92,6 +92,8 @@ export function AuthModal({
           id: result.data.user.id,
           phone: normalizedPhone,
           name: name.trim(),
+          county,
+          account_type: role.toLowerCase(),
         }
         const profileResult = await supabase.from('profiles').upsert(profile)
         if (profileResult.error && typeof window !== 'undefined') {
