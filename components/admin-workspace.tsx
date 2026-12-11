@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { createClient } from '../../lib/supabase'
-import { StaffPanel } from '../../components/staff-panel'
+import { createClient } from '../lib/supabase'
+import { StaffPanel } from './staff-panel'
 
 export default function AdminWorkspace() {
   const [state, setState] = useState<'loading' | 'signed-out' | 'forbidden' | 'ready' | 'error'>('loading')
