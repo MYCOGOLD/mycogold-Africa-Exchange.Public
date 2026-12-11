@@ -60,6 +60,13 @@ export function AddProduceModal({
     if (!open) stopCamera()
     return () => cameraStreamRef.current?.getTracks().forEach(track => track.stop())
   }, [open])
+
+  useEffect(() => {
+    if (cameraActive && videoRef.current && cameraStreamRef.current) {
+      videoRef.current.srcObject = cameraStreamRef.current
+      void videoRef.current.play().catch(() => setError('Could not start the camera preview.'))
+    }
+  }, [cameraActive])
   const [category, setCategory] = useState('')
   const [varieties, setVarieties] = useState<string[]>([])
   const [variety, setVariety] = useState('')
@@ -124,7 +131,7 @@ export function AddProduceModal({
     const handleCancel = () => {
       input.value = ''
       setPhoto(null)
-      setError('Camera capture was cancelled. A new photo is required.')
+      setError('Camera capture was cancelled. You can reopen the camera or choose another photo.')
     }
 
     input.addEventListener('cancel', handleCancel)
@@ -190,10 +197,6 @@ export function AddProduceModal({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1600 }, height: { ideal: 1200 } },
       })
       cameraStreamRef.current = stream
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream
-        await videoRef.current.play()
-      }
       setCameraActive(true)
     } catch {
       stopCamera()
@@ -282,6 +285,7 @@ export function AddProduceModal({
     setUploadProgress(0)
     setError('')
     const uploaded: Array<{ path: string; sizeBytes: number; contentType: string }> = []
+    let accessToken = ''
 
     try {
       const supabase = createClient()
@@ -290,6 +294,7 @@ export function AddProduceModal({
       if (sessionError || authError || !session || !user || user.id !== userId) {
         throw new Error('Your session is no longer valid. Sign in again.')
       }
+      accessToken = session.access_token
 
       if (variety === '__CUSTOM__') {
         const { error: catalogError } = await supabase
@@ -366,7 +371,7 @@ export function AddProduceModal({
         try {
           await fetch('/api/listings/photo', {
             method: 'DELETE',
-            headers: { Authorization: `Bearer ${session?.access_token || ''}`, 'Content-Type': 'application/json' },
+            headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ paths: uploaded.map(item => item.path) }),
           })
         } catch { /* Cleanup is best-effort; the submission error remains visible. */ }
@@ -391,7 +396,30 @@ export function AddProduceModal({
         </div>
 
         <form onSubmit={publish} className="mt-5 space-y-3">
-          <input ref={photoInputRef} className="field min-h-11" type="file" accept="image/*" capture="environment" onChange={event => { const selectedPhoto = event.target.files?.[0] || null; setPhoto(selectedPhoto); setError(selectedPhoto ? '' : 'Camera capture was cancelled. A new photo is required.') }} aria-label="Camera photo" required/>
+          <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold">Produce photos ({photos.length}/6)</span>
+              <span className="text-xs muted">Max 400 KB each</span>
+            </div>
+            {cameraActive && <div className="space-y-2">
+              <video ref={videoRef} autoPlay playsInline muted className="aspect-video w-full rounded-lg bg-black object-cover" aria-label="Live rear camera preview"/>
+              <div className="flex gap-2">
+                <button type="button" className="gold-btn min-h-11 flex-1" onClick={capturePhoto} disabled={processingPhotos || photos.length >= MAX_PRODUCE_PHOTOS}>Capture photo</button>
+                <button type="button" className="ghost-btn min-h-11" onClick={stopCamera}>Stop camera</button>
+              </div>
+            </div>}
+            {!cameraActive && <button type="button" className="gold-btn min-h-11 w-full" onClick={startCamera} disabled={processingPhotos || photos.length >= MAX_PRODUCE_PHOTOS}>Open live camera</button>}
+            <input ref={photoInputRef} className="field min-h-11 w-full" type="file" accept="image/*" capture="environment" multiple onChange={event => { if (event.target.files) void addPhotoFiles(event.target.files) }} aria-label="Capture or choose produce photos"/>
+            {processingPhotos && <p className="text-xs gold">Compressing photos for mobile upload…</p>}
+            {photoPreviews.length > 0 && <div className="grid grid-cols-3 gap-2">{photoPreviews.map((url, index) => (
+              <div className="relative" key={url}>
+                <img src={url} alt={'Produce photo ' + (index + 1)} className="aspect-square w-full rounded-lg object-cover"/>
+                <span className="absolute bottom-1 left-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px]">{(photos[index].size / 1024).toFixed(0)} KB</span>
+                <button type="button" className="absolute right-1 top-1 rounded-full bg-black/80 px-2 py-1 text-xs" onClick={() => setPhotos(current => current.filter((_, itemIndex) => itemIndex !== index))} aria-label={'Remove photo ' + (index + 1)}>×</button>
+              </div>
+            ))}</div>}
+            <p className="text-[11px] muted">Use the rear camera for genuine produce photos. Images are resized and compressed before upload.</p>
+          </div>
           <select className="field min-h-11" value={category} onChange={event => { setCategory(event.target.value); setVariety(''); setCustomVariety('') }} required>
             <option value="">Category</option>
             {categories.map(item => <option key={item} value={item}>{item}</option>)}
@@ -417,8 +445,8 @@ export function AddProduceModal({
           {error && <p className="text-sm text-[#ff7777]" role="alert">{error}</p>}
           <div className="flex gap-2">
             <button type="button" className="ghost-btn min-h-11 flex-1" onClick={onClose} disabled={loading}>Cancel</button>
-            <button className="gold-btn min-h-11 flex-1" disabled={loading}>
-              {loading ? 'Submitting…' : 'Submit for review'}
+            <button className="gold-btn min-h-11 flex-1" disabled={loading || processingPhotos || photos.length === 0}>
+              {loading ? 'Uploading ' + uploadProgress + '/' + photos.length + '…' : 'Submit for review'}
             </button>
           </div>
           <p className="text-[11px] muted">Listings are not independently verified. Staff review is required before they become publicly visible.</p>
