@@ -1,19 +1,18 @@
 # MycoGold Africa Exchange
 
-A Kenya fresh-produce marketplace prototype built with Next.js, Supabase and a separate static GitHub Pages demo.
+A Kenya fresh-produce marketplace prototype built with Next.js and Supabase.
 
 ## Deployment surfaces
 
-This repository currently contains two different frontends:
+The Next.js App Router application under `app/` is the connected marketplace frontend. It requires a server deployment (Vercel is configured in `vercel.json`) to run its API routes and server-only secret keys.
 
-- **GitHub Pages:** the root `index.html` is a standalone visual demo. It uses illustrative sample data and is not connected to the Supabase order database. It must not be used to accept orders or payments.
-- **Next.js application:** the App Router application under `app/` is the connected marketplace frontend. It requires a server deployment (Vercel is configured in `vercel.json`) to run its API routes and server-only secret keys.
+If a standalone static demo is present in the repository, treat its data as illustrative only. It is not connected to the Supabase order database and must not be used to accept orders or payments.
 
-Do not point the production customer domain at the static demo if you expect authenticated listings and order requests.
+Do not point the production customer domain at a static demo if you expect authenticated listings and order requests.
 
 ## Local development
 
-Requirements: Node.js 22 and npm.
+Requirements: Node.js 24.x and npm.
 
 ```bash
 npm ci
@@ -56,10 +55,12 @@ Apply and verify schema changes against a development project before promoting t
 ## CI and release
 
 GitHub Actions workflows:
-- `Application CI`: `npm ci`, TypeScript typecheck and Next.js production build.
-- `CodeQL`: JavaScript/TypeScript security analysis.
+- **Application CI:** `npm ci`, TypeScript typecheck, unit tests, production safety contracts and Next.js production build.
+- **CodeQL:** JavaScript/TypeScript security analysis.
+- **Dependency Security Audit:** locked npm dependency audit; fails on high or critical advisories.
+- **Dependabot:** weekly npm and GitHub Actions dependency update proposals.
 
-Do not release until those checks execute successfully. A GitHub Actions job that fails before receiving a runner has not run the application checks.
+Do not release until the relevant checks execute successfully. A GitHub Actions job that fails before receiving a runner has not run the application checks.
 
 ## Production gates still open
 
