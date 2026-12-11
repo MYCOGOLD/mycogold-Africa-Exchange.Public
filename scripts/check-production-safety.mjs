@@ -41,7 +41,6 @@ const publicListingsView = hardeningMigration.match(
 )?.[0] || ''
 const photoIntegrityMigration = read('supabase/migrations/20261109070314_store_listing_photo_paths_not_absolute_urls.sql')
 const moderationMigration = read('supabase/migrations/20261109071933_add_atomic_listing_moderation_audit.sql')
-const staticDemo = read('index.html')
 const ignore = read('.gitignore')
 const envExample = read('.env.example')
 const nextConfig = read('next.config.mjs')
@@ -129,10 +128,8 @@ check(/add_mpesa_stk_and_escrow\.sql/.test(read('supabase/held-migrations/README
 check(/SUPABASE_SERVICE_ROLE_KEY/.test(staffRoute)
   && !/NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY/.test(appSource),
   'Privileged Supabase keys must remain server-side.')
-check(/No live exchange connection|DEMO DATA/.test(staticDemo),
-  'Static GitHub Pages page must remain labelled as demo-only.')
-check(/MFPI DEMO/.test(staticDemo) && !/TUSK AI RUNNING/i.test(staticDemo),
-  'Static demo must not claim live AI or live index data.')
+check(!existsSync(join(root, 'index.html')),
+  'The root static GitHub Pages marketplace must be removed.')
 check(/X-Content-Type-Options/.test(nextConfig) && /X-Frame-Options/.test(nextConfig)
   && /Referrer-Policy/.test(nextConfig) && /Permissions-Policy/.test(nextConfig)
   && /Strict-Transport-Security/.test(nextConfig) && /poweredByHeader:\s*false/.test(nextConfig),
@@ -151,7 +148,7 @@ const directDependencies = {
 for (const [name, version] of Object.entries(directDependencies)) {
   check(typeof version === 'string' && !/^(latest|\*|\^|~)/.test(version),
     `Dependency ${name} must use an exact pinned version.`)
-  check(lock.packages['node_modules/' + name]?.version === version,
+  check(lock.packages[`node_modules/${name}`]?.version === version,
     `Lockfile version for ${name} must match package.json.`)
 }
 check(lock.lockfileVersion >= 3, 'A modern npm lockfile must be committed.')

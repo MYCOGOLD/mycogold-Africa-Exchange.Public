@@ -1,70 +1,82 @@
 # MycoGold Africa Exchange
 
-A Kenya fresh-produce marketplace prototype built with Next.js, Supabase and a separate static GitHub Pages demo.
+MycoGold Africa Exchange is a single Next.js App Router application backed by Supabase and deployed on Vercel. The root-level GitHub Pages marketplace demo has been removed. There is no supported static marketplace or alternate order/payment surface.
 
-## Deployment surfaces
+## Stack
 
-This repository currently contains two different frontends:
+- Next.js App Router, React, TypeScript, Tailwind CSS
+- Supabase Auth and PostgreSQL with Row Level Security (RLS)
+- Vercel for production and preview deployments
+- Safaricom Daraja configuration is reserved for a future, explicitly enabled payment integration
 
-- **GitHub Pages:** the root `index.html` is a standalone visual demo. It uses illustrative sample data and is not connected to the Supabase order database. It must not be used to accept orders or payments.
-- **Next.js application:** the App Router application under `app/` is the connected marketplace frontend. It requires a server deployment (Vercel is configured in `vercel.json`) to run its API routes and server-only secret keys.
+The production UI reads real marketplace listings from Supabase. It does not ship a local sample marketplace. Order requests currently record interest only; payment, M-PESA callbacks, escrow, and payouts remain disabled. Do not accept customer funds until the end-to-end payment and escrow gates below have passed.
 
-Do not point the production customer domain at the static demo if you expect authenticated listings and order requests.
+## Requirements
 
-## Local development
+- Node.js 24 LTS and npm
+- Docker for local Supabase
+- A Supabase project for hosted development, or the Supabase CLI for local development
 
-Requirements: Node.js 22 and npm.
+## Run locally
 
 ```bash
 npm ci
+npx supabase start
 cp .env.example .env.local
+```
+
+Copy the local Supabase URL, anon key, and service-role key printed by `npx supabase status` into `.env.local`. Apply migrations to the local database with:
+
+```bash
+npx supabase db reset
 npm run dev
 ```
 
-Set the Supabase values in `.env.local` before using authentication or database features.
+The application is available at `http://localhost:3000`. Never point local scripts at a production Supabase project. Review every migration against a disposable local or staging project before applying it elsewhere.
 
 ## Environment variables
 
-Browser-safe:
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+Copy `.env.example` to `.env.local` for local work. Required and optional settings are documented in that file. Only `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT_PUBLIC_SITE_URL` may be exposed to the browser. The service-role/secret key, staff allowlist, and any Daraja credentials must remain server-only.
 
-Server-only:
-- `SUPABASE_SERVICE_ROLE_KEY` **or** `SUPABASE_SECRET_KEY`
-- `STAFF_USER_IDS` — comma-separated trusted Supabase Auth user UUIDs
+## Data and access control
 
-Never expose a service/secret key through a `NEXT_PUBLIC_` variable or commit it to Git.
+- Public marketplace reads are limited by database policies to active, approved listings.
+- Authenticated users can view their own profile and participant orders.
+- Listing ownership and moderation are enforced in the database; staff-only service-role use is server-side.
+- Ledger tables are not client-writable. Migrations should be applied and verified in a staging project before production.
+- The database is the source of truth. Do not add production fallbacks to local arrays, static HTML, or demo fixtures.
 
-Daraja variables in `.env.example` are placeholders only. The payment/escrow integration is intentionally disabled; no real payment or payout is implemented.
+## Tests and checks
 
-## Database changes
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run check:safety
+npm run build
+npm audit --audit-level=high
+```
 
-The live Supabase project has RLS hardening and the safe order-request workflow applied. The matching SQL files are under `supabase/migrations/`.
+The CI workflow runs these checks and security scans on pull requests to `main`. GitHub Actions, CodeQL, Trivy, and Dependabot configuration is maintained in `.github/`.
 
-New accounts require a real email address. The phone number is stored as contact information but is not SMS-OTP verified; staff must manually contact a seller before activating their listing. Legacy phone-only accounts use the old synthetic email alias and may require support-assisted migration.
+## Deploy to Vercel
 
-Order requests are not payments or completed sales:
-- Buyers request a quantity from an active listing.
-- The database derives the buyer, seller, unit price and total.
-- The seller may accept or reject; the buyer may cancel.
-- Requests are non-binding interest signals only. The app does not yet exchange contact details or provide messaging.
-- Open/accepted requests reserve listing quantity.
-- No wallet is debited and no escrow or payout is performed.
+1. Connect the GitHub repository to Vercel as a Next.js project.
+2. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT_PUBLIC_SITE_URL` for Preview and Production.
+3. Add server-only Supabase keys only to the server environment that needs them.
+4. Apply reviewed Supabase migrations to staging, verify RLS and backups, then promote with an approved change.
+5. Confirm the Vercel build and `/api/health` and `/api/ready` checks before promoting a release.
 
-Apply and verify schema changes against a development project before promoting them to production. Run the read-only audit in `supabase/audit_security.sql` and review Supabase security/performance advisors after migrations.
+Do not configure `next export`, the GitHub Pages build, or a static output directory. `vercel.json` uses the normal Next.js build output.
 
-## CI and release
+## M-PESA sandbox
 
-GitHub Actions workflows:
-- `Application CI`: `npm ci`, TypeScript typecheck and Next.js production build.
-- `CodeQL`: JavaScript/TypeScript security analysis.
+Daraja credentials and environment names are documented in `.env.example`, but this repository does **not** currently have an enabled STK, callback, or escrow settlement path. The relevant API routes intentionally return `503`. A Daraja STK callback does not include a Safaricom HMAC signature; do not treat an unsigned callback as proof of payment. Before any sandbox or production collection is enabled, implement callback authenticity and transaction reconciliation according to the current Daraja contract, idempotent database settlement, append-only escrow accounting, and a separately verified payout flow. Test with Safaricom-issued sandbox credentials and a publicly reachable HTTPS callback URL in an isolated project.
 
-Do not release until those checks execute successfully. A GitHub Actions job that fails before receiving a runner has not run the application checks.
+## Production release gates
 
-## Production gates still open
-
-- Connect the Vercel project and configure server-only Supabase secrets.
-- Enable Supabase leaked-password protection (requires an eligible plan).
-- Test signup, profile creation, listing upload, order requests and seller responses with separate test accounts.
-- Add payment processing only after verified Daraja callback handling, idempotency, B2C result verification and reconciliation are implemented.
-- Perform end-to-end, abuse, accessibility, backup/restore and load tests before accepting real customers or funds.
+- Do not accept money while payment, escrow, or payout routes are disabled.
+- Reconcile all Supabase migrations with the target project's schema before applying them.
+- Verify RLS for every public table and test with anonymous, buyer, farmer, and staff accounts.
+- Complete sandbox payment, callback replay, duplicate callback, dispute, refund, and payout tests before enabling customer funds.
+- Require pull-request review and passing CI/security checks before merging to `main`.
