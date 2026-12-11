@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import Image from 'next/image'
 import { X } from 'lucide-react'
 import { createClient, type Listing } from '../lib/supabase'
 import { formatPrice } from '../lib/priceRules'
@@ -287,7 +288,7 @@ export function AddProduceModal({
             </div>
             <input id="listing-camera-photo" ref={photoInputRef} className="field min-h-11" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={event => { const selectedPhoto = event.target.files?.[0] || null; setPhoto(selectedPhoto); setError(selectedPhoto ? "" : "Camera capture was cancelled. A new photo is required.") }} aria-label="Take product cover photo" required/>
             {photoPreview && <div className="flex items-center gap-3 rounded-lg bg-black/30 p-2">
-              <img src={photoPreview} alt="Preview of selected product cover" className="size-20 rounded-lg object-cover" />
+              <Image src={photoPreview} alt="Preview of selected product cover" width={80} height={80} unoptimized className="size-20 rounded-lg object-cover" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{photo?.name}</p>
                 <p className="text-xs muted">{photo ? (photo.size / 1024 / 1024).toFixed(2) + " MB" : ""} · Preview only</p>
