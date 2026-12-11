@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import sharp from 'sharp'
+import { randomUUID } from 'node:crypto'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -129,7 +130,7 @@ export async function POST(request: NextRequest) {
       return reply({ error: 'Processed image exceeds the 400 KB limit.' }, 413)
     }
 
-    const objectPath = `${data.user.id}/${Date.now()}.jpg`
+    const objectPath = `${data.user.id}/${randomUUID()}.jpg`
     const { error: uploadError } = await admin.storage
       .from('produce-listings')
       .upload(objectPath, sanitizedImage, {
