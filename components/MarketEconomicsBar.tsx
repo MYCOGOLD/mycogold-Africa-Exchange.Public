@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react'
 import { Coins } from 'lucide-react'
-import { createClient } from '../lib/supabase'\nimport { parseMfpiSnapshot } from '../lib/mfpi'
+import { createClient } from '../lib/supabase'
+import { parseMfpiSnapshot } from '../lib/mfpi'
 
-type MfpiState = { kind: 'loading' } | { kind: 'unavailable' } | { kind: 'ready'; row: MfpiRow | null }
+type MfpiState = { kind: 'loading' } | { kind: 'unavailable' } | { kind: 'ready'; row: MfpiSnapshot | null }
 
 // Only consume the global aggregate written by the trusted database calculator.
 const GLOBAL_MFPI_CATEGORY = 'ALL'
