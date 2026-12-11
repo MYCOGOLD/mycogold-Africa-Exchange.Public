@@ -99,3 +99,30 @@ export function mfpiFromConfirmedTrades(trades: ConfirmedTradeInput[]): MfpiCalc
 export function isMfpiPublishable(tradeCount: number): boolean {
   return Number.isInteger(tradeCount) && tradeCount >= MIN_VERIFIED_TRADES_TO_PUBLISH;
 }
+
+export type MfpiSnapshotStatus = 'UNPUBLISHED' | 'PUBLISHED' | 'STALE';
+export type MfpiSnapshot = {
+  trade_date: string;
+  mfpi_value: number | null;
+  status: MfpiSnapshotStatus;
+  total_verified_trades: number;
+};
+
+/** Parse a trusted daily aggregate row without treating zero trades as an invalid index. */
+export function parseMfpiSnapshot(data: unknown): MfpiSnapshot | null {
+  if (!Array.isArray(data) || data.length === 0) return null;
+  const item: unknown = data[0];
+  if (typeof item !== 'object' || item === null) return null;
+  const row = item as Record<string, unknown>;
+  const { trade_date, mfpi_value, status, total_verified_trades } = row;
+  if (typeof trade_date !== 'string') return null;
+  if (status !== 'UNPUBLISHED' && status !== 'PUBLISHED' && status !== 'STALE') return null;
+  if (typeof total_verified_trades !== 'number' || !Number.isInteger(total_verified_trades) || total_verified_trades < 0) return null;
+
+  const index = mfpi_value === null || mfpi_value === undefined ? null : Number(mfpi_value);
+  if (index !== null && !Number.isFinite(index)) return null;
+  if (status === 'PUBLISHED' && (index === null || !isMfpiPublishable(total_verified_trades))) return null;
+  if (status === 'UNPUBLISHED' && total_verified_trades === 0 && index !== null) return null;
+
+  return { trade_date, mfpi_value: index, status, total_verified_trades };
+}
