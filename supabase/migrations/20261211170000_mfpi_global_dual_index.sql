@@ -186,7 +186,7 @@ begin
       and b.is_active and t.unit_code=b.unit_code
     join public.mfpi_fx_rates fx on fx.currency_code=t.currency_code and fx.is_verified
     where t.verified_price_kes>0 and t.verified_kg>0
-      and t.verified_at is not null and nullif(btrim(t.settlement_reference),'') is not null
+      and t.currency_code='KES' -- verified_price_kes is already denominated in KES; exclude other currencies until native-price evidence is stored\n      and t.verified_at is not null and nullif(btrim(t.settlement_reference),'') is not null
   ), ranked as (
     select *,sum(quantity) over(partition by commodity_key order by price_kes,buyer_id,seller_id) cumulative_qty,
       sum(quantity) over(partition by commodity_key) total_qty
