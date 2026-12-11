@@ -218,7 +218,7 @@ begin
       coalesce(sum(d.distinct_buyers),0),
       coalesce(sum(d.distinct_sellers),0),
       case when sum(b.basket_weight) filter(where d.commodity_index is not null)>0
-        then 99.06654 * sum(b.basket_weight*d.commodity_index) filter(where d.commodity_index is not null)
+        then sum(b.basket_weight*d.commodity_index) filter(where d.commodity_index is not null)
           / sum(b.basket_weight) filter(where d.commodity_index is not null)
       end
     into v_coverage,v_contributors,v_observations,v_buyers,v_sellers,v_value
