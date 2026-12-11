@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { X } from 'lucide-react'
 import { createClient, type Listing } from '../lib/supabase'
 import { formatPrice } from '../lib/priceRules'
+import { compressProducePhoto, MAX_PRODUCE_PHOTOS, MAX_PRODUCE_PHOTO_BYTES } from '../lib/produce-photo'
 
 const categories = ['Mushroom', 'Potatoes', 'Onions', 'Kales', 'Cabbage', 'Cereals', 'Beef', 'Tomato', 'Carrot', 'Spinach']
 
@@ -38,8 +39,27 @@ export function AddProduceModal({
   initialProduct?: string
   onNeedAuth: () => void
 }) {
-  const [photo, setPhoto] = useState<File | null>(null)
+  const [photos, setPhotos] = useState<File[]>([])
   const photoInputRef = useRef<HTMLInputElement | null>(null)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const cameraStreamRef = useRef<MediaStream | null>(null)
+  const [cameraActive, setCameraActive] = useState(false)
+  const [processingPhotos, setProcessingPhotos] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
+  const photoPreviews = useMemo(() => photos.map(file => URL.createObjectURL(file)), [photos])
+  useEffect(() => () => photoPreviews.forEach(url => URL.revokeObjectURL(url)), [photoPreviews])
+
+  function stopCamera() {
+    cameraStreamRef.current?.getTracks().forEach(track => track.stop())
+    cameraStreamRef.current = null
+    if (videoRef.current) videoRef.current.srcObject = null
+    setCameraActive(false)
+  }
+
+  useEffect(() => {
+    if (!open) stopCamera()
+    return () => cameraStreamRef.current?.getTracks().forEach(track => track.stop())
+  }, [open])
   const [category, setCategory] = useState('')
   const [varieties, setVarieties] = useState<string[]>([])
   const [variety, setVariety] = useState('')
@@ -58,6 +78,7 @@ export function AddProduceModal({
       setVariety(initialProduct ? '__CUSTOM__' : '')
       setCustomVariety(initialProduct)
       setError('')
+      setPhotos([])
     }
   }, [open, initialProduct])
 
