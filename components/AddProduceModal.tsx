@@ -269,18 +269,19 @@ export function AddProduceModal({
       setError('Enter a valid quantity greater than zero.')
       return
     }
-    if (!photo) {
-      setError('A listing photo is required.')
+    if (!photos.length) {
+      setError('Capture at least one produce photo. You can add up to 6.')
       return
     }
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.type) || photo.size > 4 * 1024 * 1024) {
-      setError('Use a JPEG, PNG, or WebP image up to 4 MB.')
+    if (photos.some(item => item.type !== 'image/jpeg' || item.size > MAX_PRODUCE_PHOTO_BYTES)) {
+      setError('Every photo must be a compressed JPEG of 400 KB or less.')
       return
     }
 
     setLoading(true)
+    setUploadProgress(0)
     setError('')
-    let uploadedPath: string | null = null
+    const uploaded: Array<{ path: string; sizeBytes: number; contentType: string }> = []
 
     try {
       const supabase = createClient()
@@ -300,18 +301,21 @@ export function AddProduceModal({
         if (catalogError) throw new Error(`Could not save mushroom variety: ${catalogError.message}`)
       }
 
-      const uploadForm = new FormData()
-      uploadForm.append('file', photo)
-      const uploadResponse = await fetch('/api/listings/photo', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.access_token}` },
-        body: uploadForm,
-      })
-      const uploadResult = await uploadResponse.json().catch(() => ({}))
-      if (!uploadResponse.ok || typeof uploadResult.path !== 'string') {
-        throw new Error(String(uploadResult.error || 'Secure photo upload failed.'))
+      for (const photo of photos) {
+        const uploadForm = new FormData()
+        uploadForm.append('file', photo)
+        const uploadResponse = await fetch('/api/listings/photo', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          body: uploadForm,
+        })
+        const uploadResult = await uploadResponse.json().catch(() => ({}))
+        if (!uploadResponse.ok || typeof uploadResult.path !== 'string' || Number(uploadResult.sizeBytes) > MAX_PRODUCE_PHOTO_BYTES) {
+          throw new Error(String(uploadResult.error || 'Secure photo upload failed.'))
+        }
+        uploaded.push({ path: uploadResult.path, sizeBytes: Number(uploadResult.sizeBytes), contentType: 'image/jpeg' })
+        setUploadProgress(uploaded.length)
       }
-      uploadedPath = uploadResult.path
 
       const { data, error: insertError } = await supabase
         .from('listings')
@@ -324,7 +328,7 @@ export function AddProduceModal({
           longitude,
           price: numericPrice,
           quantity: numericQuantity,
-          photo_path: uploadResult.path,
+          photo_path: uploaded[0].path,
           status: 'pending',
         })
         .select()
@@ -333,8 +337,23 @@ export function AddProduceModal({
       if (insertError) throw new Error(insertError.message)
       if (!data) throw new Error('The listing was not saved.')
 
+      const { error: mediaError } = await supabase.from('listing_media').insert(uploaded.map((item, position) => ({
+        listing_id: data.id,
+        owner_id: user.id,
+        object_path: item.path,
+        media_type: 'image',
+        content_type: item.contentType,
+        size_bytes: item.sizeBytes,
+        position,
+      })))
+      if (mediaError) {
+        await supabase.from('listings').delete().eq('id', data.id)
+        throw new Error(`Listing media could not be saved: ${mediaError.message}`)
+      }
+
       onCreated(data as Listing)
-      setPhoto(null)
+      stopCamera()
+      setPhotos([])
       setCategory('')
       setVariety('')
       setCustomVariety('')
@@ -343,12 +362,14 @@ export function AddProduceModal({
       setLocation('')
       onClose()
     } catch (cause) {
-      if (uploadedPath) {
+      if (uploaded.length) {
         try {
-          await createClient().storage.from('listing-photos').remove([uploadedPath])
-        } catch {
-          // Cleanup is best-effort; the original submission error is shown below.
-        }
+          await fetch('/api/listings/photo', {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${session?.access_token || ''}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ paths: uploaded.map(item => item.path) }),
+          })
+        } catch { /* Cleanup is best-effort; the submission error remains visible. */ }
       }
       setError(cause instanceof Error ? cause.message : 'Could not submit the listing.')
     } finally {
