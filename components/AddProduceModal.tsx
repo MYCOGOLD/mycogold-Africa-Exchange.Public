@@ -130,7 +130,6 @@ export function AddProduceModal({
 
     const handleCancel = () => {
       input.value = ''
-      setPhoto(null)
       setError('Camera capture was cancelled. You can reopen the camera or choose another photo.')
     }
 
