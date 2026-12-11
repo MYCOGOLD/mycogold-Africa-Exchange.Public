@@ -7,6 +7,7 @@ import {
   isMfpiPublishable,
   BASE_MFPI,
   MIN_VERIFIED_TRADES_TO_PUBLISH,
+  parseMfpiSnapshot,
 } from './mfpi';
 
 describe('MFPI pilot calculation', () => {
@@ -43,7 +44,7 @@ describe('MFPI pilot calculation', () => {
     assert.equal(isMfpiPublishable(MIN_VERIFIED_TRADES_TO_PUBLISH), true);
   });
 
-  it('returns auditable volume and trade-count metadata', () => {
+  it('accepts an explicit zero-trade unpublished snapshot without inventing a zero index', () => {\n    assert.deepEqual(parseMfpiSnapshot([{ trade_date: '2026-12-11', mfpi_value: null, status: 'UNPUBLISHED', total_verified_trades: 0 }]), { trade_date: '2026-12-11', mfpi_value: null, status: 'UNPUBLISHED', total_verified_trades: 0 });\n    assert.equal(parseMfpiSnapshot([]), null);\n    assert.equal(parseMfpiSnapshot([{ trade_date: '2026-12-11', mfpi_value: 0, status: 'PUBLISHED', total_verified_trades: 0 }]), null);\n  });\n\n  it('returns auditable volume and trade-count metadata', () => {
     const result = mfpiFromConfirmedTrades([
       { price_KES: 52, kg: 4 },
       { price_KES: 52, kg: 6 },
