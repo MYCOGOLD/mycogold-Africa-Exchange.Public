@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw, Volume2, VolumeX } from 'lucide-react'
+import { enableRealtimeAudio, playRealtimeAlert } from '../lib/realtime-audio'
 import { createClient } from '../lib/supabase'
 
 type Order = {
@@ -21,6 +22,7 @@ export function OrdersPanel({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(true)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [message, setMessage] = useState('')
+  const [soundEnabled, setSoundEnabled] = useState(false)
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -45,7 +47,23 @@ export function OrdersPanel({ userId }: { userId: string }) {
 
   useEffect(() => {
     void refresh()
-  }, [refresh, userId])
+    if (!userId) return
+    const supabase = createClient()
+    const onOrderEvent = (payload: { eventType: string }) => {
+      void refresh()
+      setMessage('A live order event was received. Your order list is up to date.')
+      if (soundEnabled) playRealtimeAlert('order')
+    }
+    const channel = supabase.channel(`orders-live-${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `buyer_id=eq.${userId}` }, onOrderEvent)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `seller_id=eq.${userId}` }, onOrderEvent)
+      .subscribe(status => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setMessage('Live order updates reconnecting. You can still refresh manually.')
+        }
+      })
+    return () => { void supabase.removeChannel(channel) }
+  }, [refresh, userId, soundEnabled])
 
   async function changeStatus(orderId: string, status: 'accepted' | 'rejected' | 'cancelled') {
     setUpdatingId(orderId)
@@ -76,9 +94,19 @@ export function OrdersPanel({ userId }: { userId: string }) {
       <div className="rounded-xl border border-[#ffd60a]/20 bg-[#ffd60a]/5 p-3 text-xs muted">Order requests are non-binding. No payment or escrow is available in the app.</div>
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-semibold">Order requests</h2>
-        <button type="button" className="ghost-btn flex min-h-9 items-center gap-2 text-xs" onClick={() => void refresh()} disabled={loading}>
-          <RefreshCw size={13}/> Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button type="button" className="ghost-btn flex min-h-9 items-center gap-2 text-xs" onClick={async () => {
+            if (soundEnabled) { setSoundEnabled(false); return }
+            const ready = await enableRealtimeAudio()
+            setSoundEnabled(ready)
+            if (!ready) setMessage('Sound is unavailable in this browser. Check audio permissions.')
+          }} aria-label={soundEnabled ? 'Disable order alerts' : 'Enable order alerts'} title={soundEnabled ? 'Order alerts on' : 'Enable order alerts'}>
+            {soundEnabled ? <Volume2 size={13}/> : <VolumeX size={13}/>} Sound
+          </button>
+          <button type="button" className="ghost-btn flex min-h-9 items-center gap-2 text-xs" onClick={() => void refresh()} disabled={loading}>
+            <RefreshCw size={13}/> Refresh
+          </button>
+        </div>
       </div>
       {message && <p className="text-sm gold" role="status">{message}</p>}
       {loading ? (
