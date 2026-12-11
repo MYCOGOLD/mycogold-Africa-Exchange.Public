@@ -286,7 +286,6 @@ export function AddProduceModal({
     setError('')
     const uploaded: Array<{ path: string; sizeBytes: number; contentType: string }> = []
     let accessToken = ''
-    let accessToken = ''
 
     try {
       const supabase = createClient()
@@ -295,7 +294,6 @@ export function AddProduceModal({
       if (sessionError || authError || !session || !user || user.id !== userId) {
         throw new Error('Your session is no longer valid. Sign in again.')
       }
-      accessToken = session.access_token
       accessToken = session.access_token
 
       if (variety === '__CUSTOM__') {
