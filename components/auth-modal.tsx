@@ -6,7 +6,7 @@ import { createClient } from '../lib/supabase'
 import { normalizePhone, phoneToEmail } from '../lib/normalizePhone'
 
 const counties = ['Bomet', 'Kericho', 'Nakuru', 'Uasin Gishu', 'Nairobi', 'Kisumu', 'Kisii', 'Other']
-const roles = ['Farmer', 'Buyer', 'Trader', 'Transporter']
+const roles = ['Farmer', 'Seller', 'Buyer', 'Trader', 'Transporter']
 
 export function AuthModal({
   open,
@@ -53,14 +53,19 @@ export function AuthModal({
       }
 
       const normalizedPhone = normalizePhone(phone)
-      if (!normalizedPhone) {
-        setMessage('Enter a valid phone number.')
+      if (mode === 'signup' && !normalizedPhone) {
+        setMessage('Enter a valid Kenyan phone number for your contact profile.')
+        return
+      }
+      const isEmailLogin = mode === 'signin' && phone.includes('@')
+      if (mode === 'signin' && !isEmailLogin && !normalizedPhone) {
+        setMessage('Enter the email address or valid legacy phone number linked to your account.')
         return
       }
 
       const authEmail = mode === 'signup'
         ? email.trim().toLowerCase()
-        : phone.includes('@')
+        : isEmailLogin
           ? phone.trim().toLowerCase()
           : phoneToEmail(normalizedPhone)
 
@@ -70,7 +75,7 @@ export function AuthModal({
             password,
             options: {
               emailRedirectTo: `${window.location.origin}/auth/callback`,
-              data: { phone: normalizedPhone, name, county, role },
+              data: { phone: normalizedPhone, name: name.trim(), county, role, account_role: role },
             },
           })
         : await supabase.auth.signInWithPassword({ email: authEmail, password })
@@ -97,6 +102,7 @@ export function AuthModal({
           setMessage('Account created. Check your real email for the confirmation link, then sign in using that email.')
           setMode('signin')
           setPhone(authEmail)
+          setMessage('Account created. Check your email, confirm your account, then sign in with that email address.')
           return
         }
       }
