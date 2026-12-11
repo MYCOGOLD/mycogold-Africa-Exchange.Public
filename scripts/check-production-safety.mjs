@@ -36,6 +36,8 @@ const cameraHardeningMigration = read('supabase/migrations/20261211143000_phase2
 const cameraObjectTriggerMigration = read('supabase/migrations/20261211144000_phase2_validate_listing_media_storage_object.sql')
 const addProduce = read('components/AddProduceModal.tsx')
 const photoCompression = read('lib/produce-photo.ts')
+const realtimeMigration = read('supabase/migrations/20261211150000_phase3_realtime_marketplace_publication.sql')
+const realtimeAudio = read('lib/realtime-audio.ts')
 const ledgerMigration = read('supabase/migrations/20261117070000_create_double_entry_ledger.sql')
 const stkRoute = read('app/api/orders/[id]/stk/route.ts')
 const mpesaCallbackRoute = read('app/api/payments/mpesa/callback/route.ts')
@@ -60,6 +62,22 @@ check(/\.from\(['"]orders['"]\)\s*\.\s*insert\(/i.test(tradeConfirm),
   'Trade UI must create an order request, not a fake trade.')
 check(/does not reserve payment|No payment has been taken/i.test(tradeConfirm),
   'Order UI must clearly state that no payment is taken.')
+check(/table:\s*'listings'/.test(marketShell)
+  && /playRealtimeAlert\('price'\)/.test(marketShell)
+  && /enableRealtimeAudio\(\)/.test(marketShell)
+  && /setSoundEnabled\(false\)/.test(marketShell),
+  'Marketplace must subscribe to live listings and keep price sounds explicitly opt-in.')
+check(/table:\s*'orders'/.test(orderPanel)
+  && /buyer_id=eq/.test(orderPanel)
+  && /seller_id=eq/.test(orderPanel)
+  && /playRealtimeAlert\('order'\)/.test(orderPanel)
+  && /enableRealtimeAudio\(\)/.test(orderPanel),
+  'Orders must subscribe only to the current buyer/seller order rows and provide opt-in sound alerts.')
+check(/alter publication supabase_realtime add table public\\.listings/.test(realtimeMigration)
+  && /alter publication supabase_realtime add table public\\.orders/.test(realtimeMigration)
+  && /AudioContext/.test(realtimeAudio)
+  && /audioContext\\.resume/.test(realtimeAudio),
+  'Realtime publication and user-gesture Web Audio initialization are required.')
 check(/buyer_id|seller_id/.test(orderPanel) && /accepted|rejected|cancelled/.test(orderPanel),
   'Buyer/seller order request lifecycle UI is missing.')
 check(/auth\.getUser\(token\)/.test(uploadRoute) && /detectImage/.test(uploadRoute),
