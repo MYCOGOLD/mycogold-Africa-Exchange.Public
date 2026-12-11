@@ -63,12 +63,28 @@ check(/buyer_id|seller_id/.test(orderPanel) && /accepted|rejected|cancelled/.tes
   'Buyer/seller order request lifecycle UI is missing.')
 check(/auth\.getUser\(token\)/.test(uploadRoute) && /detectImage/.test(uploadRoute),
   'Image upload API must verify the user and inspect image bytes.')
-check(uploadRoute.includes('const MAX_IMAGE_BYTES = 4 * 1024 * 1024')
+check(uploadRoute.includes('const MAX_IMAGE_BYTES = 400 * 1024')
   && /consume_listing_upload_limit/.test(uploadRoute)
-  && /sharp\(bytes/.test(uploadRoute)
-  && /\.jpeg\(\{ quality:\s*82/.test(uploadRoute)
-  && /upsert:\s*false/.test(uploadRoute),
-  'Image upload API must enforce size/rate limits and decode, sanitize, and re-encode images.')
+  && /sharp\\(bytes/.test(uploadRoute)
+  && /\\.jpeg\\(\\{ quality, mozjpeg: true/.test(uploadRoute)
+  && /upsert:\\s*false/.test(uploadRoute)
+  && /export async function DELETE/.test(uploadRoute),
+  'Image upload API must enforce the 400 KB size/rate limits, sanitize images, and safely clean up failed multi-photo submissions.')
+check(/getUserMedia/.test(addProduce) && /capture="environment"/.test(addProduce)
+  && /MAX_PRODUCE_PHOTOS = 6/.test(photoCompression)
+  && /MAX_PRODUCE_PHOTO_BYTES = 400 \\* 1024/.test(photoCompression)
+  && /compressProducePhoto/.test(addProduce)
+  && /listing_media/.test(addProduce),
+  'Add Produce must support live rear-camera capture, fallback capture, six compressed photos and persisted media metadata.')
+check(/create table if not exists public\\.listing_media/.test(cameraMediaMigration)
+  && /enable row level security/.test(cameraMediaMigration)
+  && /size_bytes <= 409600/.test(cameraMediaMigration)
+  && /file_size_limit=409600/.test(cameraMediaMigration)
+  && /listing_media_insert_owner_pending/.test(cameraMediaMigration)
+  && /produce_listing_deny_client_insert/.test(cameraHardeningMigration)
+  && /produce_listing_deny_client_update/.test(cameraHardeningMigration)
+  && /produce_listing_deny_client_delete/.test(cameraHardeningMigration),
+  'Produce media metadata and Storage writes must be owner-scoped and RLS-protected with a 400 KB object limit.')
 check(/\.from\('produce-listings'\)/.test(uploadRoute)
   && /bucket_id = 'produce-listings'/.test(read('supabase/migrations/20261113000000_add_listing_gps_and_camera_storage.sql')),
   'Validated listing photo uploads must use the production bucket expected by the listing integrity trigger.')
