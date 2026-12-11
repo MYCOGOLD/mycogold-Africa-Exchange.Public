@@ -33,6 +33,7 @@ const hardeningMigration = read('supabase/migrations/20261117063816_harden_publi
 const storageWriteMigration = read('supabase/migrations/20261118110548_restrict_client_storage_writes.sql')
 const cameraMediaMigration = read('supabase/migrations/20261211140000_phase2_mobile_camera_listing_media_storage_rls.sql')
 const cameraHardeningMigration = read('supabase/migrations/20261211143000_phase2_restrict_client_storage_writes.sql')
+const cameraObjectTriggerMigration = read('supabase/migrations/20261211144000_phase2_validate_listing_media_storage_object.sql')
 const addProduce = read('components/AddProduceModal.tsx')
 const photoCompression = read('lib/produce-photo.ts')
 const ledgerMigration = read('supabase/migrations/20261117070000_create_double_entry_ledger.sql')
@@ -83,7 +84,9 @@ check(/create table if not exists public\.listing_media/.test(cameraMediaMigrati
   && /listing_media_insert_owner_pending/.test(cameraMediaMigration)
   && /produce_listing_deny_client_insert/.test(cameraHardeningMigration)
   && /produce_listing_deny_client_update/.test(cameraHardeningMigration)
-  && /produce_listing_deny_client_delete/.test(cameraHardeningMigration),
+  && /produce_listing_deny_client_delete/.test(cameraHardeningMigration)
+  && /private\\.validate_listing_media_object/.test(cameraObjectTriggerMigration)
+  && /storage\\.objects/.test(cameraObjectTriggerMigration),
   'Produce media metadata and Storage writes must be owner-scoped and RLS-protected with a 400 KB object limit.')
 check(/\.from\('produce-listings'\)/.test(uploadRoute)
   && /bucket_id = 'produce-listings'/.test(read('supabase/migrations/20261113000000_add_listing_gps_and_camera_storage.sql')),
