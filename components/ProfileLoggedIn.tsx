@@ -17,15 +17,30 @@ export function ProfileLoggedIn({ userId, isStaff, onSignOut }: { userId: string
   const [trades, setTrades] = useState<Trade[]>([])
   const [mcgBalance, setMcgBalance] = useState(0)
   const [tab, setTab] = useState<ProfileTab>('My Listings')
+  const [tabReady, setTabReady] = useState(false)
+  const [accountRole, setAccountRole] = useState('Trader')
   const [showPassword, setShowPassword] = useState(false)
   const [tokenomicsOpen, setTokenomicsOpen] = useState(false)
   const [message, setMessage] = useState('Loading profile…')
+
+  useEffect(() => {
+    const key = `mycogold-dashboard-tab:${userId}`
+    const saved = localStorage.getItem(key) as ProfileTab | null
+    if (saved && ['My Listings', 'My Trades', 'My Orders', 'Settings'].includes(saved)) setTab(saved)
+    setTabReady(true)
+  }, [userId])
+
+  useEffect(() => {
+    if (tabReady) localStorage.setItem(`mycogold-dashboard-tab:${userId}`, tab)
+  }, [tab, tabReady, userId])
 
   useEffect(() => {
     let active = true
     async function loadProfile() {
       try {
         const supabase = createClient()
+        const { data: { user: authUser } } = await supabase.auth.getUser()
+        if (active) setAccountRole(String(authUser?.user_metadata?.account_role || authUser?.user_metadata?.role || 'Trader'))
         let { data: row } = await supabase.from('profiles')
           .select('id,phone,name,balance,created_at')
           .eq('id', userId)
@@ -99,7 +114,7 @@ export function ProfileLoggedIn({ userId, isStaff, onSignOut }: { userId: string
               <h1 className="text-2xl font-bold">{profile.name || 'Trader'}</h1>
               <p className="muted">{maskPhone(profile.phone)}</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <span className="rounded-full bg-[#ffd60a]/10 px-2 py-1 text-xs gold">Farmer / Trader</span>
+                <span className="rounded-full bg-[#ffd60a]/10 px-2 py-1 text-xs gold">{accountRole}</span>
                 <span className="rounded-full bg-[#68ff91]/10 px-2 py-1 text-xs text-[#68ff91]">Phone on account · not OTP verified</span>
                 {isStaff && <span className="rounded-full bg-white/10 px-2 py-1 text-xs">STAFF</span>}
               </div>
