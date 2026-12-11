@@ -57,7 +57,12 @@ export function AddProduceModal({
   }
 
   useEffect(() => {
-    if (!open) stopCamera()
+    if (!open) {
+      cameraStreamRef.current?.getTracks().forEach(track => track.stop())
+      cameraStreamRef.current = null
+      if (videoRef.current) videoRef.current.srcObject = null
+      setCameraActive(false)
+    }
     return () => cameraStreamRef.current?.getTracks().forEach(track => track.stop())
   }, [open])
 
