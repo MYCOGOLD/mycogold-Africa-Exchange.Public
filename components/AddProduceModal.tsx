@@ -153,6 +153,84 @@ export function AddProduceModal({
     return () => { active = false }
   }, [open, category])
 
+  async function addPhotoFiles(files: FileList | File[]) {
+    const incoming = Array.from(files)
+    if (!incoming.length) return
+    const remaining = MAX_PRODUCE_PHOTOS - photos.length
+    if (remaining <= 0) {
+      setError('A listing can contain up to 6 photos.')
+      return
+    }
+    setProcessingPhotos(true)
+    setError('')
+    try {
+      const compressed: File[] = []
+      for (const file of incoming.slice(0, remaining)) compressed.push(await compressProducePhoto(file))
+      setPhotos(current => [...current, ...compressed].slice(0, MAX_PRODUCE_PHOTOS))
+      if (incoming.length > remaining) setError('Only photos up to the 6-photo limit were added.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not process camera photos.')
+    } finally {
+      setProcessingPhotos(false)
+      if (photoInputRef.current) photoInputRef.current.value = ''
+    }
+  }
+
+  async function startCamera() {
+    setError('')
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('Live camera is unavailable here. Use the camera capture button below instead.')
+      photoInputRef.current?.click()
+      return
+    }
+    try {
+      stopCamera()
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1600 }, height: { ideal: 1200 } },
+      })
+      cameraStreamRef.current = stream
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream
+        await videoRef.current.play()
+      }
+      setCameraActive(true)
+    } catch {
+      stopCamera()
+      setError('Camera permission was denied or the camera is busy. Use the camera capture fallback.')
+    }
+  }
+
+  async function capturePhoto() {
+    const video = videoRef.current
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      setError('Camera is still starting. Try again in a moment.')
+      return
+    }
+    if (photos.length >= MAX_PRODUCE_PHOTOS) {
+      setError('You have reached the 6-photo limit.')
+      return
+    }
+    const canvas = document.createElement('canvas')
+    const scale = Math.min(1, 1600 / video.videoWidth)
+    canvas.width = Math.round(video.videoWidth * scale)
+    canvas.height = Math.round(video.videoHeight * scale)
+    const context = canvas.getContext('2d')
+    if (!context) {
+      setError('Camera capture is unavailable in this browser.')
+      return
+    }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height)
+    canvas.toBlob(async blob => {
+      if (!blob) {
+        setError('Could not capture the camera image.')
+        return
+      }
+      const raw = new File([blob], 'produce-camera.jpg', { type: 'image/jpeg', lastModified: Date.now() })
+      await addPhotoFiles([raw])
+    }, 'image/jpeg', 0.92)
+  }
+
   const detected = useMemo(() => detect(initialProduct), [initialProduct])
   const total = Number(price || 0) * Number(quantity || 0)
   const displayProduct = variety === '__CUSTOM__' ? customVariety : variety
