@@ -1,6 +1,6 @@
 'use client'
 
-import { FormEvent, useState } from 'react'
+import { FormEvent, useEffect, useState } from 'react'
 import { Eye, EyeOff, LockKeyhole, X } from 'lucide-react'
 import { createClient } from '../lib/supabase'
 import { normalizePhone, phoneToEmail } from '../lib/normalizePhone'
@@ -27,6 +27,15 @@ export function AuthModal({
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !loading) onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open, loading, onClose])
 
   if (!open) return null
 
@@ -119,7 +128,7 @@ export function AuthModal({
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4" role="dialog" aria-modal="true" aria-labelledby="auth-title">
       <div className="glass gold-border relative w-full max-w-md p-6">
-        <button className="ghost-btn absolute right-4 top-4 p-2" onClick={onClose} aria-label="Close">
+        <button className="ghost-btn absolute right-4 top-4 p-2" onClick={onClose} aria-label="Close" disabled={loading}>
           <X size={18}/>
         </button>
         <div className="mb-6 flex items-center gap-3">
@@ -187,7 +196,7 @@ export function AuthModal({
           </button>
         </form>
 
-        <button className="mt-4 w-full text-sm muted underline" onClick={onClose}>Continue as Guest</button>
+        <button className="mt-4 w-full text-sm muted underline" onClick={onClose} disabled={loading}>Continue as Guest</button>
         <div className="mt-5 flex flex-wrap justify-between gap-2 text-sm muted">
           <button onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setMessage('') }}>
             {mode === 'signup' ? 'Already have an account? Sign in' : 'Create a new account'}

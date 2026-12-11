@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import Image from 'next/image'
 import { X } from 'lucide-react'
 import { createClient, type Listing } from '../lib/supabase'
 import { formatPrice } from '../lib/priceRules'
@@ -39,6 +40,7 @@ export function AddProduceModal({
   onNeedAuth: () => void
 }) {
   const [photo, setPhoto] = useState<File | null>(null)
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null)
   const photoInputRef = useRef<HTMLInputElement | null>(null)
   const [category, setCategory] = useState('')
   const [varieties, setVarieties] = useState<string[]>([])
@@ -60,6 +62,13 @@ export function AddProduceModal({
       setError('')
     }
   }, [open, initialProduct])
+
+  useEffect(() => {
+    if (!photo) { setPhotoPreview(null); return }
+    const previewUrl = URL.createObjectURL(photo)
+    setPhotoPreview(previewUrl)
+    return () => URL.revokeObjectURL(previewUrl)
+  }, [photo])
 
   useEffect(() => {
     if (!open) return
@@ -236,6 +245,7 @@ export function AddProduceModal({
 
       onCreated(data as Listing)
       setPhoto(null)
+      if (photoInputRef.current) photoInputRef.current.value = ''
       setCategory('')
       setVariety('')
       setCustomVariety('')
@@ -271,7 +281,22 @@ export function AddProduceModal({
         </div>
 
         <form onSubmit={publish} className="mt-5 space-y-3">
-          <input ref={photoInputRef} className="field min-h-11" type="file" accept="image/*" capture="environment" onChange={event => { const selectedPhoto = event.target.files?.[0] || null; setPhoto(selectedPhoto); setError(selectedPhoto ? '' : 'Camera capture was cancelled. A new photo is required.') }} aria-label="Camera photo" required/>
+          <div className="space-y-2 rounded-xl border border-[#ffd60a]/20 bg-white/[.03] p-3">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="listing-camera-photo" className="text-sm font-medium">Product cover photo</label>
+              <span className="text-[11px] muted">Camera capture · max 4 MB</span>
+            </div>
+            <input id="listing-camera-photo" ref={photoInputRef} className="field min-h-11" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={event => { const selectedPhoto = event.target.files?.[0] || null; setPhoto(selectedPhoto); setError(selectedPhoto ? "" : "Camera capture was cancelled. A new photo is required.") }} aria-label="Take product cover photo" required/>
+            {photoPreview && <div className="flex items-center gap-3 rounded-lg bg-black/30 p-2">
+              <Image src={photoPreview} alt="Preview of selected product cover" width={80} height={80} unoptimized className="size-20 rounded-lg object-cover" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{photo?.name}</p>
+                <p className="text-xs muted">{photo ? (photo.size / 1024 / 1024).toFixed(2) + " MB" : ""} · Preview only</p>
+                <button type="button" className="mt-2 text-xs gold underline" onClick={() => { setPhoto(null); if (photoInputRef.current) photoInputRef.current.value = "" }}>Retake photo</button>
+              </div>
+            </div>}
+            <p className="text-[11px] muted">The current listing upload service stores one cover photo. Multi-photo galleries and video storage require a separate media backend upgrade.</p>
+          </div>
           <select className="field min-h-11" value={category} onChange={event => { setCategory(event.target.value); setVariety(''); setCustomVariety('') }} required>
             <option value="">Category</option>
             {categories.map(item => <option key={item} value={item}>{item}</option>)}
