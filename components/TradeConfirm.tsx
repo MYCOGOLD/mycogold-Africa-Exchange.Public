@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ShoppingCart } from 'lucide-react'
 import { createClient } from '../lib/supabase'
 
@@ -17,11 +17,42 @@ export function TradeConfirm({
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null)
+  const [userId, setUserId] = useState<string | null>(null)
   const available = Number(kg)
   const unitPrice = Number(price)
   const requested = Number(quantity)
   const valid = Number.isFinite(requested) && requested > 0 && requested <= available
   const total = valid && Number.isFinite(unitPrice) ? requested * unitPrice : 0
+
+  useEffect(() => {
+    let active = true
+    async function restoreRequest() {
+      try {
+        const supabase = createClient()
+        const { data: { user } } = await supabase.auth.getUser()
+        if (!active || !user) return
+        setUserId(user.id)
+        const key = `mycogold-order-request:${listingId}`
+        const raw = localStorage.getItem(key)
+        if (!raw) return
+        const saved = JSON.parse(raw) as { ownerId?: string; quantity?: string; orderId?: string }
+        if (typeof saved.quantity === 'string' && Number(saved.quantity) > 0) setQuantity(saved.quantity)
+        if (saved.ownerId !== user.id || typeof saved.orderId !== 'string') return
+        const { data } = await supabase.from('orders').select('id,status').eq('id', saved.orderId).eq('buyer_id', user.id).maybeSingle()
+        if (!active) return
+        if (data?.status === 'requested') {
+          setPendingOrderId(data.id)
+          setMessage('Your previous request is still saved. Track it from Dashboard → My Orders.')
+        } else {
+          localStorage.setItem(key, JSON.stringify({ quantity: saved.quantity || '1' }))
+        }
+      } catch {
+        // A malformed local draft must never block the order request form.
+      }
+    }
+    void restoreRequest()
+    return () => { active = false }
+  }, [listingId])
 
   async function requestOrder() {
     if (!valid) {
@@ -51,10 +82,11 @@ export function TradeConfirm({
         if (!data) throw new Error('The order could not be created.')
         orderId = data.id
         setPendingOrderId(orderId)
+        localStorage.setItem(`mycogold-order-request:${listingId}`, JSON.stringify({ ownerId: user.id, quantity: String(requested), orderId }))
       }
       if (!orderId) throw new Error('The order could not be created.')
 
-      setMessage('Order request saved. No payment has been taken. This is a non-binding interest request; arrange terms and contact independently.')
+      setMessage('Order request saved. Find it later in Dashboard → My Orders. No payment has been taken; this is a non-binding interest request.')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not submit the order request.')
     } finally {
@@ -76,7 +108,7 @@ export function TradeConfirm({
           step="0.01"
           value={quantity}
           disabled={loading || Boolean(pendingOrderId)}
-          onChange={(event) => setQuantity(event.target.value)}
+          onChange={(event) => { const next = event.target.value; setQuantity(next); localStorage.setItem(`mycogold-order-request:${listingId}`, JSON.stringify({ ownerId: userId, quantity: next })) }}
           aria-label="Requested quantity in kilograms"
         />
         <span className="text-xs muted">kg · Max {available} kg</span>
