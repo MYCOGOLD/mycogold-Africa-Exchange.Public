@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Coins } from 'lucide-react'
 import { createClient } from '../lib/supabase'
-import { parseMfpiSnapshot } from '../lib/mfpi'
+import { parseMfpiSnapshot, type MfpiSnapshot } from '../lib/mfpi'
 
 type MfpiState = { kind: 'loading' } | { kind: 'unavailable' } | { kind: 'ready'; row: MfpiSnapshot | null }
 
